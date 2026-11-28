@@ -26,7 +26,7 @@ const (
 	chatCompletionTemperature = 0.2
 	emotionSearchMaxToken     = 300
 	thinkingTypeDisabled      = "disabled"
-	fallbackPersonaLeakReply  = "我是摘星，群里普通聊天的。"
+	fallbackPersonaLeakReply  = "我是托夏，群里普通聊天的。"
 	chatMessageRoleUser       = "user"
 	chatMessageRoleAssistant  = "assistant"
 	chatMessageRoleSystem     = "system"
