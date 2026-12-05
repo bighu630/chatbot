@@ -28,8 +28,8 @@ func (c *chatCache) AddMsg(group string, user string, msg string) {
 	defer c.chatLock.Unlock()
 	log.Info().Str("group", group).Str("user", user).Str("msgs", msg).Msg("收到一个群消息")
 	c.chatCache[group] = append(c.chatCache[group], tgMsg{user, msg})
-	if len(c.chatCache[group]) > 20 {
-		c.chatCache[group] = c.chatCache[group][len(c.chatCache[group])-20:]
+	if len(c.chatCache[group]) > 30 {
+		c.chatCache[group] = c.chatCache[group][len(c.chatCache[group])-30:]
 	}
 }
 
@@ -43,7 +43,7 @@ func (c *chatCache) GetChatMsgAndClean(group string) (string, int) {
 	l := len(msgs)
 	resp := ""
 	for _, m := range msgs {
-		resp += fmt.Sprintf("%s: %s||", m.User, m.Msg)
+		resp += fmt.Sprintf("%s说: %s||", m.User, m.Msg)
 	}
 	if len(resp) > 2 {
 		resp = resp[:len(resp)-2]
