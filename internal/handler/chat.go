@@ -354,6 +354,9 @@ func (g *geminiHandler) handleChat(b *gotgbot.Bot, ctx *ext.Context, ai ai.AiInt
 	resp = limitReplyLength(resp, privateReplyMaxRuneCount)
 	log.Debug().Msgf("%s say: %s", sender, input)
 	r := strings.Split(resp, "||")
+	if len(r) == 1 {
+		r = strings.Split(resp, "\n")
+	}
 	for _, m := range r {
 		sendRespond(m, b, ctx)
 		time.Sleep(1 * time.Second)

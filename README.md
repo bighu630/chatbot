@@ -166,6 +166,24 @@ go run ./cmd/bot -config ./config.toml
 - `apiKey`: 批量上传接口的 `x-api-key`
 - `uploadedFile`: 本地去重记录文件路径
 
+### `stickerArchive`
+
+- `enable`: 是否把机器人收到的 Telegram 贴纸归档到本地；默认关闭
+- `directory`: 归档目录，默认 `./data/stickers`
+
+贴纸以 Telegram `file_unique_id` 去重，每个唯一贴纸存一份原始文件和 `metadata.json`。元数据保留 `file_id`、`file_unique_id`、贴纸格式/尺寸/emoji/贴纸集名称，以及首次收到的 chat、message、sender 信息。`file_id` 可用于机器人后续复用；`file_unique_id` 是跨消息稳定去重键。
+
+目录结构示例：
+
+```text
+data/stickers/
+  <file_unique_id>/
+    sticker.webp  # 也可能是 .tgs 或 .webm，保存原始 Telegram 文件
+    metadata.json
+```
+
+当归档启用时，Telegram Bot API 的 `getFile` 和文件下载链接会用到 bot token；程序不会把 token 写入元数据。
+
 ### `admin`
 
 - `chatIDs`: 接收用户反馈的管理员 chat id 列表

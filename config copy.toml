@@ -32,6 +32,10 @@ apiBaseUrl = "https://emo.whosworld.fun"
 apiKey = ""
 uploadedFile = "./data/sticker_uploads.json"
 
+[stickerArchive]
+enable = false
+directory = "./data/stickers" # 本地 Telegram 贴纸归档目录；按 file_unique_id 去重
+
 [admin]
 chatIDs = []
 

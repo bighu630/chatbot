@@ -8,14 +8,15 @@ import (
 
 // Config holds all application configuration loaded from config.toml.
 type Config struct {
-	WebHookConfig WebHookConfig `toml:"webHookConfig"`
-	Log           Log           `toml:"log"`
-	Ytdlp         Ytdlp         `toml:"ytdlp"`
-	Ai            Ai            `toml:"ai"`
-	Emotion       EmotionConfig `toml:"emotion"`
-	Admin         AdminConfig   `toml:"admin"`
-	Storage       StorageConfig `toml:"storage"`
-	TencentConfig TencentConfig `toml:"tencent"`
+	WebHookConfig  WebHookConfig        `toml:"webHookConfig"`
+	Log            Log                  `toml:"log"`
+	Ytdlp          Ytdlp                `toml:"ytdlp"`
+	Ai             Ai                   `toml:"ai"`
+	Emotion        EmotionConfig        `toml:"emotion"`
+	StickerArchive StickerArchiveConfig `toml:"stickerArchive"`
+	Admin          AdminConfig          `toml:"admin"`
+	Storage        StorageConfig        `toml:"storage"`
+	TencentConfig  TencentConfig        `toml:"tencent"`
 }
 
 type AdminConfig struct {
@@ -52,6 +53,11 @@ type EmotionConfig struct {
 	APIBaseURL   string `json:"apiBaseUrl" toml:"apiBaseUrl"`
 	APIKey       string `json:"apiKey" toml:"apiKey"`
 	UploadedFile string `json:"uploadedFile" toml:"uploadedFile"`
+}
+
+type StickerArchiveConfig struct {
+	Enable    bool   `json:"enable" toml:"enable"`
+	Directory string `json:"directory" toml:"directory"`
 }
 
 type Ai struct {

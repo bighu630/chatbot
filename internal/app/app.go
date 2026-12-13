@@ -49,6 +49,14 @@ func Start(cfg *config.Config) error {
 	var ymbHandler ext.Handler
 	var gaiHandler ext.Handler
 	var quotationsHandler ext.Handler
+	if cfg.StickerArchive.Enable {
+		stickerArchiveHandler, err := handler.NewStickerArchiveHandler(cfg.StickerArchive)
+		if err != nil {
+			return fmt.Errorf("sticker archive handler: %w", err)
+		}
+		tgWebHook.RegisterHandler(stickerArchiveHandler)
+		log.Info().Str("directory", cfg.StickerArchive.Directory).Msg("local sticker archive enabled")
+	}
 	if cfg.Ytdlp.Enable {
 		ymbHandler = handler.NewYoutubeHandler(cfg.Ytdlp.Path)
 		tgWebHook.RegisterHandler(ymbHandler)
