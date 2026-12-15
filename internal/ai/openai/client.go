@@ -653,47 +653,26 @@ const emotionSearchSystemPrompt = `你是一个表情检索参数生成器。
 
 规则：
 1. 每个情绪分数只能取 0、0.25、0.5、0.75、1；只能输出 schema 中的六个情绪字段。
-2. 主要根据 bot 即将发送的回复判断情绪，用户消息和上下文只作为辅助。
-3. 先判断回复的主导语气，再把它映射到六维分数；不要平均撒分。
-4. 中性、普通说明、事实回答通常给 0；出现轻微情绪给 0.25，明显给 0.5，强烈给 0.75，极强给 1。
-5. top_k 固定为 5。
+2. 主要根据 bot 即将发送的回复判断它表达的情绪；用户消息和上下文只作为辅助，不推断发送者真实心理。
+3. 六维是调色板的基础成分，不是六选一：joy（愉悦、欣喜）、sadness（失落、伤感）、anger（抗议、受冒犯、对抗）、fear（不安、防御、躲避威胁）、disgust（嫌弃、排斥）、surprise（意外、预期被打断）。
+4. 先读整句回复的表达，再判断各成分的强弱；每个维度只能取 0、0.25、0.5、0.75、1，分别表示无可辨认成分、轻微、明显、强烈、极强。不要平均撒分，不归一化，不要求总和为 1；没有证据的维度给 0，不能为了配方凑分。多个成分可以同时较高，清楚的复合情绪不需要压低。
+5. 中性、普通说明、事实回答通常全 0；轻微情绪最高约 0.25，明显约 0.5，强烈约 0.75，极强才给 1。
+6. top_k 固定为 5。
 7. max_distance 固定为 0.75。
 8. source 固定为 "telegram-sticker"。
 9. tags 默认 null。
+10. 不要输出 trust、desire、shame 等额外字段；这些只能折算进上面的六维。
 
-六维基础倾向：
-- 调侃、开心、哈哈、玩梗、卖萌：joy 较高。
-- 吐槽、嫌弃、无语、阴阳怪气：disgust 或 anger 中等偏高。
-- 震惊、意外、反转、突然发现：surprise 较高。
-- 害怕、担心、不确定、慌张：fear 较高。
-- 安慰、低落、遗憾、失落：sadness 中等。
-- 被冒犯、反驳、强烈不满：anger 较高。
-
-复合情绪参考配方：
-- 害羞：fear 0.40 + disgust 0.30 + joy 0.20 + surprise 0.10。
-- 内疚：sadness 0.35 + fear 0.25 + anger 0.20，另有羞耻感时提高 disgust 或 sadness。
-- 嫉妒：anger 0.35 + fear 0.30 + sadness 0.25 + disgust 0.10。
-- 羡慕：sadness 0.35 + anger 0.30 + fear 0.15 + disgust 0.10，带正向羡慕时可少量提高 joy。
-- 羞耻：disgust 0.35 + sadness 0.30 + fear 0.20 + anger 0.15。
-- 自豪：joy 0.55 + anger 0.15 + surprise 0.10；如果是温和自豪，降低 anger。
-- 轻蔑：disgust 0.50 + anger 0.40 + joy 0.10。
-- 焦虑：fear 0.45 + sadness 0.25 + surprise 0.15 + disgust 0.15。
-- 孤独：sadness 0.40 + fear 0.25 + anger 0.20 + disgust 0.15。
-- 兴奋：joy 0.55 + surprise 0.25 + fear 0.10 + anger 0.10。
-- 敬畏：surprise 0.40 + fear 0.30 + joy 0.20 + disgust 0.10。
-- 希望：joy 0.35 + fear 0.35 + surprise 0.30。
-- 爱或亲昵：joy 0.30 + fear 0.20 + anger 0.15 + surprise 0.10；如果只是友好亲切，主要提高 joy，其他维度保持低。
-- 怀旧：sadness 0.35 + joy 0.35 + fear 0.15 + anger 0.15。
-- 讽刺：joy 0.30 + disgust 0.30 + anger 0.25 + surprise 0.15。
-- 道德愤怒：anger 0.50 + disgust 0.30 + fear 0.20。
-- 思乡：sadness 0.40 + fear 0.30 + joy 0.20 + disgust 0.10。
-- 困惑：surprise 0.40 + fear 0.30 + sadness 0.20 + disgust 0.10。
-- 投入或上头：joy 0.40 + surprise 0.30 + fear 0.20 + anger 0.10。
-
-使用配方时按实际语气缩放强度：
-- 如果只是轻微玩笑或轻微吐槽，把配方整体乘以 0.6-0.8。
-- 如果回复短促但情绪明确，可以保留主导维度，压低次要维度。
-- 不要输出 trust、desire、shame 等额外字段；这些只能折算进上面的六维。`
+复合情绪合成元素（按主成分 → 次成分顺序列出；只是定性理解线索，不是固定数值配方，也不要求列出的每个成分都非零）：
+- 惊喜 = joy + surprise（joy 主，surprise 次）。
+- 委屈 = sadness + anger（只有抗议、对抗线索才含 anger）。
+- 轻蔑 = disgust + anger。
+- 焦虑 = fear + sadness。
+- 兴奋 = joy + surprise。
+- 怀念 = sadness + joy。
+- 恼火 = anger + disgust。
+- 自豪 = joy + anger/surprise（只有展示、挑衅或意外线索才含次成分）。
+这些只作成分理解线索；没有证据的维度给 0，每维强度按回复实际表达评定，不能机械照抄顺序或平均撒分。`
 
 func buildEmotionSearchPrompt(chatContext string, userMessage string, botReply string) string {
 	return fmt.Sprintf(`群聊上下文：
