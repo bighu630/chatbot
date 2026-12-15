@@ -36,12 +36,7 @@
 
 群管理员或机器人管理员可以用 `/activity 0-10` 设置当前群随机插话活跃度；也支持 `/setactivity 0-10`。`0` 表示关闭随机插话，`10` 表示基础概率放大 10 倍。
 
-群管理员或机器人管理员可以用 `/nsfw 0|1|2` 设置当前群表情搜索的 NSFW 模式；也支持 `/setnsfw 0|1|2`。
-- `0`: 只搜正常图，对应 `is_nsfw=false`
-- `1`: 只搜 NSFW，对应 `is_nsfw=true`
-- `2`: 不传 `is_nsfw`，允许混合结果
-
-群聊普通消息在未触发聊天时会先进入短期缓存；一旦触发聊天，bot 会把最近一批群消息拼成上下文，连同新消息一起发给 AI。
+群聊普通消息在未触发聊天时会先进入短期缓存；一旦触发聊天，bot 会把最近一批群消息拼成上下文，连同新消息一起发给 AI。表情贴纸发送对所有群统一处理，不再区分 NSFW 模式，也不再提供 `/nsfw` 命令。
 
 ### 2. 图片辅助聊天
 
@@ -167,7 +162,7 @@ go run ./cmd/bot -config ./config.toml
 - `apiToken`: Worker Bearer token；不要提交到 Git，生产配置应从私密环境变量或部署 secret 注入
 - `uploadedFile`: 本地上传去重记录文件路径
 
-启用 `[emotion]` 后，群聊收到的贴纸会逐张上传到 Worker 并自动评分；群聊回复会按六维 palette 分数查询近邻，结果优先用 Telegram `file_id` 发送，缺少该 ID 时由 bot 使用 Bearer token 下载图片再上传到 Telegram。静态贴纸按原格式上传；动图保留原文件并提取 2–5 帧 JPEG 供评分，抽帧失败或 Worker 请求失败时会重试。Worker 目前没有 NSFW 字段，因此 `nsfw` 模式不是安全模式时会停用自动贴纸回复。
+启用 `[emotion]` 后，群聊收到的贴纸会逐张上传到 Worker 并自动评分；群聊回复会按六维 palette 分数查询近邻，结果优先用 Telegram `file_id` 发送，缺少该 ID 时由 bot 使用 Bearer token 下载图片再上传到 Telegram。静态贴纸按原格式上传；动图保留原文件并提取 2–5 帧 JPEG 供评分，抽帧失败或 Worker 请求失败时会重试。所有群统一按安全模式处理，不再区分 NSFW 模式。
 
 **启动前需设置：** `emotion.enable = true`，并把有效 Worker token 写入 `emotion.apiToken`。当前样例默认关闭且 token 留空。
 

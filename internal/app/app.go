@@ -63,15 +63,11 @@ func Start(cfg *config.Config) error {
 	}
 	if cfg.Ai.Enable {
 		groupReplyTrigger := handler.NewGroupReplyTriggerConfig()
-		groupEmotionNSFW := handler.NewGroupEmotionNSFWConfig()
-		gaiHandler = handler.NewGeminiHandler(cfg.Ai, cfg.Emotion, groupReplyTrigger, groupEmotionNSFW)
+		gaiHandler = handler.NewGeminiHandler(cfg.Ai, cfg.Emotion, groupReplyTrigger, nil)
 		tgWebHook.RegisterHandler(gaiHandler)
 		activityHandler := handler.NewGroupReplyActivityHandler(groupReplyTrigger, cfg.Admin.ChatIDs)
 		tgWebHook.RegisterHandlerWithCmd(activityHandler, "activity")
 		tgWebHook.RegisterHandlerWithCmd(activityHandler, "setactivity")
-		nsfwHandler := handler.NewGroupEmotionNSFWHandler(groupEmotionNSFW, cfg.Admin.ChatIDs)
-		tgWebHook.RegisterHandlerWithCmd(nsfwHandler, "nsfw")
-		tgWebHook.RegisterHandlerWithCmd(nsfwHandler, "setnsfw")
 		personaHandler := handler.NewGroupPersonaHandler(handler.CurrentGroupPersonaManager(), cfg.Admin.ChatIDs)
 		tgWebHook.RegisterHandlerWithCmd(personaHandler, "persona")
 		personaClearHandler := handler.NewGroupPersonaClearHandler(handler.CurrentGroupPersonaManager(), cfg.Admin.ChatIDs)

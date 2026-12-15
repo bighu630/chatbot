@@ -72,14 +72,7 @@ func (g *geminiHandler) maybeSendEmotionReply(b *gotgbot.Bot, ctx *ext.Context, 
 		log.Debug().Float64("rate", emotionReplyTriggerRate).Msg("skip emotion reply because trigger did not hit")
 		return
 	}
-	nsfwMode := defaultGroupEmotionNSFWMode
-	if g.groupEmotionNSFW != nil {
-		nsfwMode = g.groupEmotionNSFW.mode(ctx.EffectiveChat.Id)
-	}
-	if nsfwMode != groupEmotionNSFWModeSafe {
-		log.Debug().Int("nsfw_mode", nsfwMode).Msg("skip emotion reply because Worker results have no NSFW classification")
-		return
-	}
+	nsfwMode := groupEmotionNSFWModeSafe
 	builder, ok := g.ai.(ai.EmotionSearchBuilder)
 	if !ok {
 		log.Warn().Msg("skip emotion reply because ai provider cannot build emotion search params")

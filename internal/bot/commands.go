@@ -6,7 +6,6 @@ var defaultCommands = []gotgbot.BotCommand{
 	{Command: "help", Description: "查看帮助"},
 	{Command: "chat", Description: "和机器人聊天"},
 	{Command: "activity", Description: "设置本群随机回复活跃度"},
-	{Command: "nsfw", Description: "设置本群表情 NSFW 搜索模式"},
 	{Command: "persona", Description: "设置本群摘星人设"},
 	{Command: "persona_clear", Description: "清理本群自定义人设"},
 	{Command: "feedback", Description: "提交反馈给管理员"},
