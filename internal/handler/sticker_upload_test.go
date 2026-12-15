@@ -1,8 +1,10 @@
 package handler
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -12,6 +14,101 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 )
+
+func TestStickerNSFWCheckBatchFrames(t *testing.T) {
+	var gotParts int
+	var gotHeader string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHeader = r.Header.Get("x-goog-api-key")
+		var payload struct {
+			Contents []struct {
+				Parts []struct {
+					Text       string `json:"text"`
+					InlineData *struct {
+						MimeType string `json:"mime_type"`
+						Data     string `json:"data"`
+					} `json:"inline_data"`
+				} `json:"parts"`
+			} `json:"contents"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Fatal(err)
+		}
+		if len(payload.Contents) != 1 {
+			t.Fatalf("contents = %d", len(payload.Contents))
+		}
+		gotParts = len(payload.Contents[0].Parts)
+		if payload.Contents[0].Parts[0].Text != stickerNSFWPrompt {
+			t.Fatal("missing NSFW prompt")
+		}
+		if payload.Contents[0].Parts[1].InlineData == nil || payload.Contents[0].Parts[1].InlineData.MimeType != "image/jpeg" {
+			t.Fatal("missing first frame inline data")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"candidates":[{"content":{"parts":[{"text":"{\"nsfw\":true}"}]}}]}`)
+	}))
+	defer server.Close()
+
+	h := &stickerUploadHandler{
+		geminiKey:  "test-key",
+		nsfwURL:    server.URL,
+		httpClient: server.Client(),
+	}
+	nsfw, err := h.isNSFW(preparedStickerImage{
+		contentType: "image/webp",
+		data:        []byte("dynamic"),
+		frames:      [][]byte{[]byte("f1"), []byte("f2"), []byte("f3")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !nsfw {
+		t.Fatal("expected NSFW verdict")
+	}
+	if gotHeader != "test-key" {
+		t.Fatalf("api key header = %q", gotHeader)
+	}
+	if gotParts != 4 {
+		t.Fatalf("parts = %d, want 1 prompt + 3 frames", gotParts)
+	}
+}
+
+func TestStickerNSFWCheckStaticSafe(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			Contents []struct {
+				Parts []struct {
+					InlineData *struct {
+						MimeType string `json:"mime_type"`
+					} `json:"inline_data"`
+				} `json:"parts"`
+			} `json:"contents"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Fatal(err)
+		}
+		if len(payload.Contents[0].Parts) != 2 || payload.Contents[0].Parts[1].InlineData == nil || payload.Contents[0].Parts[1].InlineData.MimeType != "image/webp" {
+			t.Fatal("expected static webp inline data")
+		}
+		io.WriteString(w, `{"candidates":[{"content":{"parts":[{"text":"{\"nsfw\":false}"}]}}]}`)
+	}))
+	defer server.Close()
+	h := &stickerUploadHandler{geminiKey: "k", nsfwURL: server.URL, httpClient: server.Client()}
+	nsfw, err := h.isNSFW(preparedStickerImage{contentType: "image/webp", data: []byte("webp")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nsfw {
+		t.Fatal("expected safe verdict")
+	}
+}
+
+func TestStickerNSFWCheckRequiresKey(t *testing.T) {
+	h := &stickerUploadHandler{}
+	if _, err := h.isNSFW(preparedStickerImage{contentType: "image/webp", data: []byte("x")}); err == nil {
+		t.Fatal("expected error without gemini key")
+	}
+}
 
 func TestStickerUploadStoreMarkAndLoad(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sticker_uploads.json")

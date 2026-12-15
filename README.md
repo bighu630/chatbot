@@ -160,11 +160,11 @@ go run ./cmd/bot -config ./config.toml
 - `apiBaseUrl`: emotion API 地址，默认 `https://sticker-emotion-api.bighunb666.workers.dev`
 - `apiKey`: 旧服务字段，Worker 模式不使用
 - `apiToken`: Worker Bearer token；不要提交到 Git，生产配置应从私密环境变量或部署 secret 注入
-- `uploadedFile`: 本地上传去重记录文件路径
+- `uploadedFile`: 旧版本地去重记录路径，仅保留兼容，不再参与上传拦截
 
-启用 `[emotion]` 后，群聊收到的贴纸会逐张上传到 Worker 并自动评分；群聊回复会按六维 palette 分数查询近邻，结果优先用 Telegram `file_id` 发送，缺少该 ID 时由 bot 使用 Bearer token 下载图片再上传到 Telegram。静态贴纸按原格式上传；动图保留原文件并提取 2–5 帧 JPEG 供评分，抽帧失败或 Worker 请求失败时会重试。所有群统一按安全模式处理，不再区分 NSFW 模式。
+启用 `[emotion]` 后，群聊收到的贴纸会立即进入上传流程：先用 `ai.geminiKey` 指定模型对静态图或动图多帧做 NSFW 审核，审核拒绝的贴纸直接跳过、不会请求 Worker；非 NSFW 贴纸逐张上传到 Worker 并自动评分，内容去重完全由 Worker 按 SHA-256 处理。群聊回复会按六维 palette 分数查询近邻，结果优先用 Telegram `file_id` 发送，缺少该 ID 时由 bot 使用 Bearer token 下载图片再上传到 Telegram。静态贴纸按原格式上传；动图保留原文件并提取 2–5 帧 JPEG 供评分，抽帧、NSFW 审核或 Worker 请求失败时会重试。所有群统一按安全模式处理，不再区分 NSFW 模式。
 
-**启动前需设置：** `emotion.enable = true`，并把有效 Worker token 写入 `emotion.apiToken`。当前样例默认关闭且 token 留空。
+**启动前需设置：** `emotion.enable = true`、有效的 Worker token 写入 `emotion.apiToken`，并配置 `ai.geminiKey` 用于上传前 NSFW 过滤。当前样例默认关闭且 token 留空。
 
 ### `stickerArchive`
 

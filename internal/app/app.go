@@ -57,6 +57,14 @@ func Start(cfg *config.Config) error {
 		tgWebHook.RegisterHandler(stickerArchiveHandler)
 		log.Info().Str("directory", cfg.StickerArchive.Directory).Msg("local sticker archive enabled")
 	}
+	if cfg.Emotion.Enable {
+		stickerUploadHandler, err := handler.NewStickerUploadHandler(cfg.Emotion, cfg.Ai, cfg.Admin.ChatIDs)
+		if err != nil {
+			return fmt.Errorf("sticker upload handler: %w", err)
+		}
+		tgWebHook.RegisterHandler(stickerUploadHandler)
+		log.Info().Msg("sticker emotion upload enabled with NSFW filtering")
+	}
 	if cfg.Ytdlp.Enable {
 		ymbHandler = handler.NewYoutubeHandler(cfg.Ytdlp.Path)
 		tgWebHook.RegisterHandler(ymbHandler)
