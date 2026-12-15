@@ -12,60 +12,32 @@ import (
 )
 
 func TestEmotionReplyClientSearchImage(t *testing.T) {
-	client := newEmotionReplyClient(config.EmotionConfig{
-		Enable:     true,
-		APIBaseURL: "https://example.test",
-		APIKey:     "secret",
-	})
+	client := newEmotionReplyClient(config.EmotionConfig{Enable: true, APIBaseURL: "https://example.test", APIToken: "secret"})
 	client.httpClient = &http.Client{Transport: testRoundTripper(func(r *http.Request) (*http.Response, error) {
-		if r.URL.Path != "/v1/emotion-assets/search" {
-			t.Fatalf("path = %q, want /v1/emotion-assets/search", r.URL.Path)
+		if r.URL.Path != "/api/nearest" {
+			t.Fatalf("path = %q, want /api/nearest", r.URL.Path)
 		}
-		if got := r.Header.Get("x-api-key"); got != "secret" {
-			t.Fatalf("x-api-key = %q, want secret", got)
+		if got := r.Header.Get("Authorization"); got != "Bearer secret" {
+			t.Fatalf("Authorization = %q", got)
 		}
-		var payload ai.EmotionSearchParams
+		var payload struct {
+			Scores map[string]int `json:"scores"`
+			N      int            `json:"n"`
+		}
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 			t.Fatal(err)
 		}
-		if payload.TopK != 5 {
-			t.Fatalf("top_k = %d, want 5", payload.TopK)
+		if payload.Scores["joy"] != 75 || payload.N != 10 {
+			t.Fatalf("payload = %#v", payload)
 		}
-		if payload.IsNSFW != nil {
-			t.Fatalf("is_nsfw = %#v, want nil by default", payload.IsNSFW)
-		}
-		return &http.Response{
-			StatusCode: http.StatusOK,
-			Status:     "200 OK",
-			Header:     http.Header{"Content-Type": []string{"application/json"}},
-			Body: io.NopCloser(strings.NewReader(`{
-			"data": {
-				"matched_count": 3,
-				"matches": [
-					{"asset_id": 0, "image_url": "", "telegram_sticker_id": "", "distance": 0.05},
-					{"asset_id": 1, "image_url": "https://example.com/a.png", "telegram_sticker_id": "CAAC123", "distance": 0.1},
-					{"asset_id": 2, "image_url": "https://example.com/b.png", "telegram_sticker_id": "CAAC456", "distance": 0.2}
-				]
-			}
-		}`)),
-		}, nil
+		return &http.Response{StatusCode: http.StatusOK, Status: "200 OK", Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"results":[{"id":"1","image_url":"/api/images/1","tg_file_id":"CAAC123","distance":25}]}`))}, nil
 	})}
-
-	match, err := client.searchImage(ai.EmotionSearchParams{
-		Scores:      ai.EmotionScores{Joy: 0.8},
-		TopK:        5,
-		MaxDistance: 0.75,
-		Source:      "telegram-sticker",
-	})
+	match, err := client.searchImage(ai.EmotionSearchParams{Scores: ai.EmotionScores{Joy: 0.75}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	validMatches := map[string]string{
-		"https://example.com/a.png": "CAAC123",
-		"https://example.com/b.png": "CAAC456",
-	}
-	if gotStickerID, ok := validMatches[match.imageURL]; !ok || gotStickerID != match.tgStickerID {
-		t.Fatalf("match = %#v, want one valid non-empty match", match)
+	if match.imageURL != "https://example.test/api/images/1" || match.tgStickerID != "CAAC123" {
+		t.Fatalf("match = %#v", match)
 	}
 }
 
@@ -148,64 +120,36 @@ func TestBuildEmotionSearchParamsForNSFWOnlyJSON(t *testing.T) {
 }
 
 func TestEmotionReplyClientSearchImageForcePhotoForNSFW(t *testing.T) {
-	client := newEmotionReplyClient(config.EmotionConfig{
-		Enable:     true,
-		APIBaseURL: "https://example.test",
-		APIKey:     "secret",
-	})
+	client := newEmotionReplyClient(config.EmotionConfig{Enable: true, APIBaseURL: "https://example.test", APIToken: "secret"})
 	client.httpClient = &http.Client{Transport: testRoundTripper(func(r *http.Request) (*http.Response, error) {
-		return &http.Response{
-			StatusCode: http.StatusOK,
-			Status:     "200 OK",
-			Header:     http.Header{"Content-Type": []string{"application/json"}},
-			Body: io.NopCloser(strings.NewReader(`{
-			"data": {
-				"matched_count": 1,
-				"matches": [
-					{"asset_id": 1, "image_url": "https://example.com/nsfw.png", "telegram_sticker_id": "CAAC_NSFW", "distance": 0.1, "nsfw_score": 0.9, "is_nsfw": true}
-				]
-			}
-		}`)),
-		}, nil
+		return &http.Response{StatusCode: http.StatusOK, Status: "200 OK", Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"results":[{"id":"1","image_url":"/api/images/1","tg_file_id":"CAACNSFW","distance":25}]}`))}, nil
 	})}
-
-	match, err := client.searchImage(ai.EmotionSearchParams{
-		Scores: ai.EmotionScores{},
-		TopK:   5,
-	})
+	match, err := client.searchImage(ai.EmotionSearchParams{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if match.imageURL != "https://example.com/nsfw.png" {
-		t.Fatalf("imageURL = %q, want https://example.com/nsfw.png", match.imageURL)
-	}
-	if match.tgStickerID != "" {
-		t.Fatalf("tgStickerID = %q, want empty when nsfw", match.tgStickerID)
+	if match.imageURL != "https://example.test/api/images/1" || match.tgStickerID != "CAACNSFW" {
+		t.Fatalf("match = %#v", match)
 	}
 }
 
 func TestDownloadEmotionImage(t *testing.T) {
-	client := newEmotionReplyClient(config.EmotionConfig{
-		Enable:     true,
-		APIBaseURL: "https://example.test",
-	})
+	client := newEmotionReplyClient(config.EmotionConfig{Enable: true, APIBaseURL: "https://example.test", APIToken: "secret"})
 	client.httpClient = &http.Client{Transport: testRoundTripper(func(r *http.Request) (*http.Response, error) {
-		if r.URL.String() != "https://example.com/assets/emotion.png" {
-			t.Fatalf("url = %q, want https://example.com/assets/emotion.png", r.URL.String())
+		if got := r.Header.Get("Authorization"); got != "Bearer secret" {
+			t.Fatalf("Authorization = %q", got)
 		}
-		return &http.Response{
-			StatusCode: http.StatusOK,
-			Status:     "200 OK",
-			Body:       io.NopCloser(strings.NewReader("pngdata")),
-		}, nil
+		if r.URL.String() != "https://example.test/api/images/1" {
+			t.Fatalf("url = %q", r.URL.String())
+		}
+		return &http.Response{StatusCode: http.StatusOK, Status: "200 OK", Body: io.NopCloser(strings.NewReader("pngdata"))}, nil
 	})}
-
-	name, data, err := client.downloadEmotionImage("https://example.com/assets/emotion.png")
+	name, data, err := client.downloadEmotionImage("https://example.test/api/images/1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if name != "emotion.png" {
-		t.Fatalf("name = %q, want emotion.png", name)
+	if name != "1" {
+		t.Fatalf("name = %q, want 1", name)
 	}
 	if string(data) != "pngdata" {
 		t.Fatalf("data = %q, want pngdata", string(data))

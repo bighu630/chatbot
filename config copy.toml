@@ -28,8 +28,9 @@ fallbackOpenaiBaseUrl = ""
 
 [emotion]
 enable = false
-apiBaseUrl = "https://emo.whosworld.fun"
+apiBaseUrl = "https://sticker-emotion-api.bighunb666.workers.dev"
 apiKey = ""
+apiToken = "" # Worker Bearer token；生产建议通过环境变量/secret 注入
 uploadedFile = "./data/sticker_uploads.json"
 
 [stickerArchive]

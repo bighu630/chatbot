@@ -162,9 +162,14 @@ go run ./cmd/bot -config ./config.toml
 ### `emotion`
 
 - `enable`: 是否启用群聊贴纸采集上传
-- `apiBaseUrl`: emotion-palette-service 地址，默认 `https://emo.whosworld.fun`
-- `apiKey`: 批量上传接口的 `x-api-key`
-- `uploadedFile`: 本地去重记录文件路径
+- `apiBaseUrl`: emotion API 地址，默认 `https://sticker-emotion-api.bighunb666.workers.dev`
+- `apiKey`: 旧服务字段，Worker 模式不使用
+- `apiToken`: Worker Bearer token；不要提交到 Git，生产配置应从私密环境变量或部署 secret 注入
+- `uploadedFile`: 本地上传去重记录文件路径
+
+启用 `[emotion]` 后，群聊收到的贴纸会逐张上传到 Worker 并自动评分；群聊回复会按六维 palette 分数查询近邻，结果优先用 Telegram `file_id` 发送，缺少该 ID 时由 bot 使用 Bearer token 下载图片再上传到 Telegram。静态贴纸按原格式上传；动图保留原文件并提取 2–5 帧 JPEG 供评分，抽帧失败或 Worker 请求失败时会重试。Worker 目前没有 NSFW 字段，因此 `nsfw` 模式不是安全模式时会停用自动贴纸回复。
+
+**启动前需设置：** `emotion.enable = true`，并把有效 Worker token 写入 `emotion.apiToken`。当前样例默认关闭且 token 留空。
 
 ### `stickerArchive`
 

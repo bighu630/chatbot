@@ -87,22 +87,26 @@ func TestStickerShouldCollectFromChat(t *testing.T) {
 
 func TestStickerUploadIncludesTGStickerID(t *testing.T) {
 	h := &stickerUploadHandler{
-		cfg: config.EmotionConfig{APIBaseURL: "https://example.test"},
+		cfg: config.EmotionConfig{APIBaseURL: "https://example.test", APIToken: "secret"},
 		httpClient: &http.Client{Transport: testRoundTripper(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Path != "/api/upload" {
+				t.Fatalf("path = %q", r.URL.Path)
+			}
+			if r.Header.Get("Authorization") != "Bearer secret" {
+				t.Fatalf("authorization = %q", r.Header.Get("Authorization"))
+			}
 			if err := r.ParseMultipartForm(1024 * 1024); err != nil {
 				t.Fatal(err)
 			}
-			if got := r.MultipartForm.Value[emotionTelegramStickerIDField]; len(got) != 1 || got[0] != "CAAC_STICKER" {
-				t.Fatalf("%s = %#v, want CAAC_STICKER", emotionTelegramStickerIDField, got)
+			if got := r.MultipartForm.Value["tg_file_id"]; len(got) != 1 || got[0] != "CAAC_STICKER" {
+				t.Fatalf("tg_file_id = %#v", got)
 			}
-			if files := r.MultipartForm.File["images"]; len(files) != 1 {
-				t.Fatalf("images count = %d, want 1", len(files))
+			if files := r.MultipartForm.File["image"]; len(files) != 1 {
+				t.Fatalf("image count = %d", len(files))
+			} else if got := files[0].Header.Get("Content-Type"); got != "image/png" {
+				t.Fatalf("image content type = %q, want image/png", got)
 			}
-			return &http.Response{
-				StatusCode: http.StatusOK,
-				Status:     "200 OK",
-				Body:       io.NopCloser(strings.NewReader(`{"code":0,"message":"success","data":{"created_count":1,"total_count":1,"skipped_count":0,"assets":[],"skipped":[]}}`)),
-			}, nil
+			return &http.Response{StatusCode: http.StatusCreated, Status: "201 Created", Body: io.NopCloser(strings.NewReader(`{"id":"1"}`))}, nil
 		})},
 	}
 	err := h.uploadImages([]preparedStickerImage{

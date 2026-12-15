@@ -345,6 +345,9 @@ func TestParseEmotionSearchParams(t *testing.T) {
 	if params.Scores.Anger != 0 {
 		t.Fatalf("anger = %v, want 0", params.Scores.Anger)
 	}
+	if params.Scores.Sadness != 0 {
+		t.Fatalf("sadness = %v, want 0", params.Scores.Sadness)
+	}
 	if params.TopK != 5 {
 		t.Fatalf("top_k = %d, want 5", params.TopK)
 	}

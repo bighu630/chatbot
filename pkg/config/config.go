@@ -52,6 +52,7 @@ type EmotionConfig struct {
 	Enable       bool   `json:"enable" toml:"enable"`
 	APIBaseURL   string `json:"apiBaseUrl" toml:"apiBaseUrl"`
 	APIKey       string `json:"apiKey" toml:"apiKey"`
+	APIToken     string `json:"apiToken" toml:"apiToken"`
 	UploadedFile string `json:"uploadedFile" toml:"uploadedFile"`
 }
 

@@ -638,12 +638,12 @@ const emotionSearchSystemPrompt = `你是一个表情检索参数生成器。
 输出 JSON schema:
 {
   "scores": {
-    "joy": number,
-    "anger": number,
-    "sadness": number,
-    "fear": number,
-    "disgust": number,
-    "surprise": number
+    "joy": 0 | 0.25 | 0.5 | 0.75 | 1,
+    "anger": 0 | 0.25 | 0.5 | 0.75 | 1,
+    "sadness": 0 | 0.25 | 0.5 | 0.75 | 1,
+    "fear": 0 | 0.25 | 0.5 | 0.75 | 1,
+    "disgust": 0 | 0.25 | 0.5 | 0.75 | 1,
+    "surprise": 0 | 0.25 | 0.5 | 0.75 | 1
   },
   "top_k": number,
   "max_distance": number,
@@ -652,12 +652,11 @@ const emotionSearchSystemPrompt = `你是一个表情检索参数生成器。
 }
 
 规则：
-1. 每个情绪分数范围是 0 到 1，只能输出 schema 中的六个情绪字段。
+1. 每个情绪分数只能取 0、0.25、0.5、0.75、1；只能输出 schema 中的六个情绪字段。
 2. 主要根据 bot 即将发送的回复判断情绪，用户消息和上下文只作为辅助。
 3. 先判断回复的主导语气，再把它映射到六维分数；不要平均撒分。
-4. 中性、普通说明、事实回答不要给任何情绪过高，最高维度控制在 0.35 左右。
-5. 轻微情绪最高维度通常 0.35-0.55；明显情绪最高维度通常 0.55-0.80；极强情绪才超过 0.80。
-6. top_k 固定为 5。
+4. 中性、普通说明、事实回答通常给 0；出现轻微情绪给 0.25，明显给 0.5，强烈给 0.75，极强给 1。
+5. top_k 固定为 5。
 7. max_distance 固定为 0.75。
 8. source 固定为 "telegram-sticker"。
 9. tags 默认 null。
@@ -722,12 +721,12 @@ func parseEmotionSearchParams(content string) (ai.EmotionSearchParams, error) {
 }
 
 func normalizeEmotionSearchParams(params ai.EmotionSearchParams) ai.EmotionSearchParams {
-	params.Scores.Joy = clamp01(params.Scores.Joy)
-	params.Scores.Anger = clamp01(params.Scores.Anger)
-	params.Scores.Sadness = clamp01(params.Scores.Sadness)
-	params.Scores.Fear = clamp01(params.Scores.Fear)
-	params.Scores.Disgust = clamp01(params.Scores.Disgust)
-	params.Scores.Surprise = clamp01(params.Scores.Surprise)
+	params.Scores.Joy = quantizeEmotionPalette(params.Scores.Joy)
+	params.Scores.Anger = quantizeEmotionPalette(params.Scores.Anger)
+	params.Scores.Sadness = quantizeEmotionPalette(params.Scores.Sadness)
+	params.Scores.Fear = quantizeEmotionPalette(params.Scores.Fear)
+	params.Scores.Disgust = quantizeEmotionPalette(params.Scores.Disgust)
+	params.Scores.Surprise = quantizeEmotionPalette(params.Scores.Surprise)
 	params.TopK = 5
 	params.MaxDistance = 0.75
 	params.Source = "telegram-sticker"
@@ -735,6 +734,11 @@ func normalizeEmotionSearchParams(params ai.EmotionSearchParams) ai.EmotionSearc
 		params.Tags = nil
 	}
 	return params
+}
+
+func quantizeEmotionPalette(value float64) float64 {
+	value = clamp01(value)
+	return float64(int(value*4+0.5)) / 4
 }
 
 func clamp01(value float64) float64 {

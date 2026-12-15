@@ -25,11 +25,11 @@ import (
 )
 
 const (
-	defaultEmotionAPIBaseURL      = "https://emo.whosworld.fun"
+	defaultEmotionAPIBaseURL      = "https://sticker-emotion-api.bighunb666.workers.dev"
 	defaultStickerUploadedFile    = "./data/sticker_uploads.json"
 	stickerUploadBatchSize        = 5
 	stickerUploadFlushInterval    = 10 * time.Hour
-	videoStickerMaxFileSize       = 700 * 1024
+	videoStickerMaxFileSize       = 5 * 1024 * 1024
 	telegramFileDownloadURLFormat = "https://api.telegram.org/file/bot%s/%s"
 	emotionTelegramStickerIDField = "telegram_sticker_id"
 )
@@ -54,6 +54,8 @@ type stickerUploadJob struct {
 	isAnimated   bool
 	isVideo      bool
 	fileSize     int64
+	emoji        string
+	setName      string
 }
 
 type stickerUploadRecord struct {
@@ -74,6 +76,9 @@ type preparedStickerImage struct {
 	name         string
 	contentType  string
 	data         []byte
+	frames       [][]byte
+	emoji        string
+	setName      string
 }
 
 func NewStickerUploadHandler(cfg config.EmotionConfig, adminUserIDs []int64) (ext.Handler, error) {
@@ -189,6 +194,8 @@ func (h *stickerUploadHandler) HandleUpdate(b *gotgbot.Bot, ctx *ext.Context) er
 		isAnimated:   sticker.IsAnimated,
 		isVideo:      sticker.IsVideo,
 		fileSize:     sticker.FileSize,
+		emoji:        sticker.Emoji,
+		setName:      sticker.SetName,
 	}
 
 	if h.enqueue(job) {
@@ -241,39 +248,20 @@ func (h *stickerUploadHandler) flushBatch(b *gotgbot.Bot, flushAll bool) {
 		return
 	}
 
-	images := make([]preparedStickerImage, 0, len(jobs))
 	for _, job := range jobs {
-		log.Info().
-			Str("file_unique_id", job.fileUniqueID).
-			Bool("is_animated", job.isAnimated).
-			Bool("is_video", job.isVideo).
-			Int64("file_size", job.fileSize).
-			Msg("prepare sticker image for upload")
+		log.Info().Str("file_unique_id", job.fileUniqueID).Bool("is_animated", job.isAnimated).Bool("is_video", job.isVideo).Int64("file_size", job.fileSize).Msg("prepare sticker image for upload")
 		image, err := h.prepareStickerImage(b, job)
+		if err == nil {
+			err = h.uploadImage(image)
+		}
 		if err != nil {
-			log.Warn().Err(err).Str("file_unique_id", job.fileUniqueID).Msg("failed to prepare sticker image")
-			h.store.Mark(job.fileUniqueID, "skipped", err.Error())
+			log.Warn().Err(err).Str("file_unique_id", job.fileUniqueID).Msg("sticker upload failed; queued for retry")
+			h.requeue([]stickerUploadJob{job})
 			continue
 		}
-		images = append(images, image)
+		h.store.Mark(job.fileUniqueID, "processed", "uploaded to emotion API")
 	}
-
-	if len(images) == 0 {
-		log.Info().Int("count", len(jobs)).Msg("skip sticker upload flush because no images were prepared")
-		return
-	}
-
-	log.Info().Int("count", len(images)).Msg("upload sticker image batch to emotion service")
-	if err := h.uploadImages(images); err != nil {
-		log.Error().Err(err).Int("count", len(images)).Msg("failed to upload sticker batch")
-		h.requeue(jobs)
-		return
-	}
-
-	for _, image := range images {
-		h.store.Mark(image.fileUniqueID, "processed", "uploaded or skipped by emotion service")
-	}
-	log.Info().Int("count", len(images)).Msg("sticker batch uploaded")
+	log.Info().Int("count", len(jobs)).Msg("finished sticker upload flush")
 }
 
 func (h *stickerUploadHandler) takeBatch(flushAll bool) []stickerUploadJob {
@@ -324,42 +312,32 @@ func (h *stickerUploadHandler) prepareStickerImage(b *gotgbot.Bot, job stickerUp
 	if fileSize == 0 {
 		fileSize = file.FileSize
 	}
-	if job.isVideo && fileSize > videoStickerMaxFileSize {
-		return preparedStickerImage{}, errors.New("video sticker larger than 700KB")
+	if fileSize > videoStickerMaxFileSize {
+		return preparedStickerImage{}, errors.New("sticker exceeds 5MiB Worker limit")
 	}
-
-	log.Info().
-		Str("file_unique_id", job.fileUniqueID).
-		Str("file_path", file.FilePath).
-		Int64("file_size", fileSize).
-		Msg("download telegram sticker file")
 	raw, ext, err := h.downloadTelegramFile(b, file.FilePath)
 	if err != nil {
 		return preparedStickerImage{}, err
 	}
-	log.Info().
-		Str("file_unique_id", job.fileUniqueID).
-		Str("extension", ext).
-		Int("bytes", len(raw)).
-		Msg("convert telegram sticker file")
-	data, contentType, outputExt, err := convertStickerData(raw, ext, job.isAnimated || job.isVideo)
-	if err != nil {
-		return preparedStickerImage{}, err
+	if job.isAnimated && !job.isVideo {
+		gifData, _, gifExt, convertErr := convertStickerData(raw, ext, true)
+		if convertErr != nil {
+			return preparedStickerImage{}, convertErr
+		}
+		raw, ext = gifData, gifExt
 	}
-	log.Info().
-		Str("file_unique_id", job.fileUniqueID).
-		Str("content_type", contentType).
-		Str("output_ext", outputExt).
-		Int("bytes", len(data)).
-		Msg("sticker image prepared")
-
-	return preparedStickerImage{
-		fileUniqueID: job.fileUniqueID,
-		tgStickerID:  job.fileID,
-		name:         job.fileUniqueID + outputExt,
-		contentType:  contentType,
-		data:         data,
-	}, nil
+	contentType := contentTypeFromTelegramExt(ext)
+	if contentType == "" {
+		return preparedStickerImage{}, fmt.Errorf("unsupported Telegram sticker format: %s", ext)
+	}
+	var frames [][]byte
+	if job.isAnimated || job.isVideo || ext == ".gif" {
+		frames, err = extractScoringFrames(raw, ext)
+		if err != nil {
+			return preparedStickerImage{}, err
+		}
+	}
+	return preparedStickerImage{fileUniqueID: job.fileUniqueID, tgStickerID: job.fileID, name: job.fileUniqueID + ext, contentType: contentType, data: raw, frames: frames, emoji: job.emoji, setName: job.setName}, nil
 }
 
 func (h *stickerUploadHandler) downloadTelegramFile(b *gotgbot.Bot, filePath string) ([]byte, string, error) {
@@ -385,51 +363,66 @@ func (h *stickerUploadHandler) downloadTelegramFile(b *gotgbot.Bot, filePath str
 }
 
 func (h *stickerUploadHandler) uploadImages(images []preparedStickerImage) error {
+	for _, image := range images {
+		if err := h.uploadImage(image); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (h *stickerUploadHandler) uploadImage(image preparedStickerImage) error {
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
-	for _, image := range images {
-		header := make(textproto.MIMEHeader)
-		header.Set("Content-Disposition", fmt.Sprintf(`form-data; name="images"; filename="%s"`, image.name))
-		header.Set("Content-Type", image.contentType)
-		part, err := writer.CreatePart(header)
+	frameNumber := 0
+	part, err := writer.CreatePart(textproto.MIMEHeader{
+		"Content-Disposition": {fmt.Sprintf(`form-data; name="image"; filename="%s"`, image.name)},
+		"Content-Type":        {image.contentType},
+	})
+	if err != nil {
+		return err
+	}
+	if _, err := part.Write(image.data); err != nil {
+		return err
+	}
+	for _, frame := range image.frames {
+		frameNumber++
+		part, err := writer.CreatePart(textproto.MIMEHeader{
+			"Content-Disposition": {fmt.Sprintf(`form-data; name="frame"; filename="frame-%02d.jpg"`, frameNumber)},
+			"Content-Type":        {"image/jpeg"},
+		})
 		if err != nil {
 			return err
 		}
-		if _, err := part.Write(image.data); err != nil {
+		if _, err := part.Write(frame); err != nil {
 			return err
 		}
-		if image.tgStickerID != "" {
-			if err := writer.WriteField(emotionTelegramStickerIDField, image.tgStickerID); err != nil {
+	}
+	for key, value := range map[string]string{
+		"tg_file_id":          image.tgStickerID,
+		"tg_file_unique_id":   image.fileUniqueID,
+		"tg_sticker_set_name": image.setName,
+		"tg_emoji":            image.emoji,
+	} {
+		if value != "" {
+			if err := writer.WriteField(key, value); err != nil {
 				return err
 			}
 		}
 	}
-	if err := writer.WriteField("source", "telegram-sticker"); err != nil {
-		return err
-	}
-	if err := writer.WriteField("tags", "telegram"); err != nil {
-		return err
-	}
-	if err := writer.WriteField("tags", "sticker"); err != nil {
-		return err
-	}
-	if err := writer.WriteField("analyze", "true"); err != nil {
-		return err
-	}
 	if err := writer.Close(); err != nil {
 		return err
 	}
-
-	url := strings.TrimRight(h.cfg.APIBaseURL, "/") + "/v1/emotion-assets"
-	req, err := http.NewRequest(http.MethodPost, url, &body)
+	endpoint := strings.TrimRight(h.cfg.APIBaseURL, "/") + "/api/upload"
+	req, err := http.NewRequest(http.MethodPost, endpoint, &body)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", writer.FormDataContentType())
-	if h.cfg.APIKey != "" {
-		req.Header.Set("x-api-key", h.cfg.APIKey)
+	if h.cfg.APIToken == "" {
+		return errors.New("emotion API bearer token is not configured")
 	}
-
+	req.Header.Set("Authorization", "Bearer "+h.cfg.APIToken)
 	resp, err := h.httpClient.Do(req)
 	if err != nil {
 		return err
@@ -440,6 +433,58 @@ func (h *stickerUploadHandler) uploadImages(images []preparedStickerImage) error
 		return fmt.Errorf("emotion upload failed: %s: %s", resp.Status, string(respBody))
 	}
 	return nil
+}
+
+func contentTypeFromTelegramExt(ext string) string {
+	switch strings.ToLower(ext) {
+	case ".webp":
+		return "image/webp"
+	case ".webm":
+		return "video/webm"
+	case ".gif":
+		return "image/gif"
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
+	case ".png":
+		return "image/png"
+	case ".tgs":
+		return ""
+	default:
+		return ""
+	}
+}
+
+func extractScoringFrames(data []byte, ext string) ([][]byte, error) {
+	dir, err := os.MkdirTemp("", "sticker-frames-*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	input := filepath.Join(dir, "input"+ext)
+	if err := os.WriteFile(input, data, 0o600); err != nil {
+		return nil, err
+	}
+	pattern := filepath.Join(dir, "frame-%02d.jpg")
+	cmd := exec.Command("ffmpeg", "-v", "error", "-y", "-i", input, "-vf", "fps=2,scale=512:-1:flags=lanczos", "-frames:v", "5", pattern)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("extract animated sticker frames: %w: %s", err, string(output))
+	}
+	paths, err := filepath.Glob(filepath.Join(dir, "frame-*.jpg"))
+	if err != nil {
+		return nil, err
+	}
+	if len(paths) < 2 {
+		return nil, fmt.Errorf("animated sticker yielded %d scoring frames; need at least 2", len(paths))
+	}
+	frames := make([][]byte, 0, len(paths))
+	for _, framePath := range paths {
+		frame, err := os.ReadFile(framePath)
+		if err != nil {
+			return nil, err
+		}
+		frames = append(frames, frame)
+	}
+	return frames, nil
 }
 
 func newStickerUploadStore(path string) (*stickerUploadStore, error) {
