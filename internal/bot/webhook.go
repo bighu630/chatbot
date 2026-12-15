@@ -95,6 +95,10 @@ func (w *WebHookConnect) RegisterHandler(handler ext.Handler) {
 	w.dispatcher.AddHandler(handler)
 }
 
+func (w *WebHookConnect) RegisterHandlerToGroup(handler ext.Handler, group int) {
+	w.dispatcher.AddHandlerToGroup(handler, group)
+}
+
 func (w *WebHookConnect) RegisterHandlerWithCmd(handler handlers.Response, cmd string) {
 	w.dispatcher.AddHandler(handlers.NewCommand(cmd, handler))
 }

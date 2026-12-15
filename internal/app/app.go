@@ -62,7 +62,7 @@ func Start(cfg *config.Config) error {
 		if err != nil {
 			return fmt.Errorf("sticker upload handler: %w", err)
 		}
-		tgWebHook.RegisterHandler(stickerUploadHandler)
+		tgWebHook.RegisterHandlerToGroup(stickerUploadHandler, 1)
 		log.Info().Msg("sticker emotion upload enabled with NSFW filtering")
 	}
 	if cfg.Ytdlp.Enable {
