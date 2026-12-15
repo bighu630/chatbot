@@ -68,9 +68,10 @@ type Ai struct {
 	OpenAiKey             string `json:"openaiKey" toml:"openaiKey"`
 	OpenAiModel           string `json:"openaiModel" toml:"openaiModel"`
 	OpenAiBaseUrl         string `json:"openaiBaseUrl" toml:"openaiBaseUrl"`
+	OpenAIModerationKey   string `json:"openaiModerationKey" toml:"openaiModerationKey"`
 	FallbackOpenAiKey     string `json:"fallbackOpenaiKey" toml:"fallbackOpenaiKey"`
-	FallbackOpenAiModel   string `json:"fallbackOpenaiModel" toml:"fallbackOpenaiModel"`
-	FallbackOpenAiBaseUrl string `json:"fallbackOpenaiBaseUrl" toml:"fallbackOpenaiBaseUrl"`
+	FallbackOpenAiModel   string `json:"fallbackOpenaiModel" toml:"fallbackOpenAiModel"`
+	FallbackOpenAiBaseUrl string `json:"fallbackOpenaiBaseUrl" toml:"fallbackOpenAiBaseUrl"`
 }
 
 // StorageConfig storage config

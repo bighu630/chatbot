@@ -10,6 +10,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/jpeg"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -34,22 +38,19 @@ const (
 	videoStickerMaxFileSize       = 5 * 1024 * 1024
 	telegramFileDownloadURLFormat = "https://api.telegram.org/file/bot%s/%s"
 	emotionTelegramStickerIDField = "telegram_sticker_id"
-	defaultNSFWModel              = "gemini-2.5-flash"
-	geminiGenerateContentURL      = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent"
+	defaultNSFWModel              = "omni-moderation-latest"
+	openAIModerationURL           = "https://api.openai.com/v1/moderations"
 )
-
-const stickerNSFWPrompt = `You are a strict content-safety classifier for Telegram stickers. Inspect the image or all provided animation frames. Set nsfw=true if there is nudity, exposed sexual organs, sexual acts, pornography/hentai, or clearly explicit sexual content. Do not flag ordinary anime, cute characters, romance, hugging, kissing, or mildly suggestive but clothed/non-explicit content. Return ONLY a JSON object with one boolean field: {"nsfw":true} or {"nsfw":false}.`
 
 var _ ext.Handler = (*stickerUploadHandler)(nil)
 
 type stickerUploadHandler struct {
-	cfg        config.EmotionConfig
-	store      *stickerUploadStore
-	httpClient *http.Client
-	adminIDs   map[int64]struct{}
-	geminiKey  string
-	nsfwModel  string
-	nsfwURL    string
+	cfg           config.EmotionConfig
+	store         *stickerUploadStore
+	httpClient    *http.Client
+	adminIDs      map[int64]struct{}
+	moderationKey string
+	moderationURL string
 
 	mu      sync.Mutex
 	queue   []stickerUploadJob
@@ -97,24 +98,18 @@ func NewStickerUploadHandler(cfg config.EmotionConfig, aiCfg config.Ai, adminUse
 	if cfg.UploadedFile == "" {
 		cfg.UploadedFile = defaultStickerUploadedFile
 	}
-	if cfg.Enable && strings.TrimSpace(aiCfg.GeminiKey) == "" {
-		return nil, errors.New("sticker upload requires ai.geminiKey for NSFW filtering")
-	}
-
-	nsfwModel := strings.TrimSpace(aiCfg.GeminiModel)
-	if nsfwModel == "" {
-		nsfwModel = defaultNSFWModel
+	if cfg.Enable && strings.TrimSpace(aiCfg.OpenAIModerationKey) == "" {
+		return nil, errors.New("sticker upload requires ai.openaiModerationKey for NSFW filtering")
 	}
 
 	h := &stickerUploadHandler{
-		cfg:        cfg,
-		httpClient: &http.Client{Timeout: 2 * time.Minute},
-		queue:      make([]stickerUploadJob, 0, stickerUploadBatchSize),
-		pending:    make(map[string]struct{}),
-		adminIDs:   buildAdminIDSet(adminUserIDs),
-		geminiKey:  strings.TrimSpace(aiCfg.GeminiKey),
-		nsfwModel:  nsfwModel,
-		nsfwURL:    fmt.Sprintf(geminiGenerateContentURL, nsfwModel),
+		cfg:           cfg,
+		httpClient:    &http.Client{Timeout: 2 * time.Minute},
+		queue:         make([]stickerUploadJob, 0, stickerUploadBatchSize),
+		pending:       make(map[string]struct{}),
+		adminIDs:      buildAdminIDSet(adminUserIDs),
+		moderationKey: strings.TrimSpace(aiCfg.OpenAIModerationKey),
+		moderationURL: openAIModerationURL,
 	}
 	go h.flushPeriodically()
 	return h, nil
@@ -319,83 +314,114 @@ func (h *stickerUploadHandler) requeue(jobs []stickerUploadJob) {
 	}
 }
 
-type geminiInlineData struct {
-	MimeType string `json:"mime_type"`
-	Data     string `json:"data"`
+type openAIModerationRequest struct {
+	Model string                  `json:"model"`
+	Input []openAIModerationInput `json:"input"`
 }
 
-type geminiPart struct {
-	Text       string            `json:"text,omitempty"`
-	InlineData *geminiInlineData `json:"inline_data,omitempty"`
+type openAIModerationInput struct {
+	Type     string `json:"type"`
+	ImageURL struct {
+		URL string `json:"url"`
+	} `json:"image_url"`
 }
 
-type geminiContent struct {
-	Parts []geminiPart `json:"parts"`
+type openAIModerationResponse struct {
+	Results []struct {
+		Categories map[string]bool `json:"categories"`
+	} `json:"results"`
 }
 
-type geminiRequest struct {
-	Contents []geminiContent `json:"contents"`
-}
-
-type geminiResponse struct {
-	Candidates []struct {
-		Content struct {
-			Parts []struct {
-				Text string `json:"text"`
-			} `json:"parts"`
-		} `json:"content"`
-	} `json:"candidates"`
-}
-
-func (h *stickerUploadHandler) isNSFW(image preparedStickerImage) (bool, error) {
-	if strings.TrimSpace(h.geminiKey) == "" {
-		return false, errors.New("gemini API key is not configured for NSFW check")
+func buildStickerContactSheet(frames [][]byte) ([]byte, error) {
+	limit := len(frames)
+	if limit > 5 {
+		limit = 5
 	}
-	parts := []geminiPart{{Text: stickerNSFWPrompt}}
-	if len(image.frames) > 0 {
-		limit := len(image.frames)
-		if limit > 5 {
-			limit = 5
+	images := make([]image.Image, 0, limit)
+	for _, frame := range frames[:limit] {
+		if len(frame) == 0 {
+			continue
 		}
-		for _, frame := range image.frames[:limit] {
-			if len(frame) == 0 {
-				continue
-			}
-			parts = append(parts, geminiPart{InlineData: &geminiInlineData{
-				MimeType: "image/jpeg",
-				Data:     base64.StdEncoding.EncodeToString(frame),
-			}})
+		img, err := jpeg.Decode(bytes.NewReader(frame))
+		if err != nil {
+			return nil, fmt.Errorf("decode sticker frame: %w", err)
 		}
-	} else {
-		if len(image.data) == 0 {
-			return false, errors.New("sticker image data is empty")
-		}
-		parts = append(parts, geminiPart{InlineData: &geminiInlineData{
-			MimeType: image.contentType,
-			Data:     base64.StdEncoding.EncodeToString(image.data),
-		}})
+		images = append(images, img)
 	}
+	if len(images) == 0 {
+		return nil, errors.New("sticker has no usable frames")
+	}
+	cols := 3
+	if len(images) <= 4 {
+		cols = 2
+	}
+	if len(images) == 1 {
+		cols = 1
+	}
+	rows := (len(images) + cols - 1) / cols
+	cellW, cellH := 0, 0
+	for _, img := range images {
+		b := img.Bounds()
+		if b.Dx() > cellW {
+			cellW = b.Dx()
+		}
+		if b.Dy() > cellH {
+			cellH = b.Dy()
+		}
+	}
+	canvas := image.NewRGBA(image.Rect(0, 0, cols*cellW, rows*cellH))
+	draw.Draw(canvas, canvas.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	for i, img := range images {
+		b := img.Bounds()
+		x := (i % cols) * cellW
+		y := (i / cols) * cellH
+		draw.Draw(canvas, image.Rect(x, y, x+b.Dx(), y+b.Dy()), img, b.Min, draw.Over)
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, canvas, &jpeg.Options{Quality: 86}); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
 
-	payload, err := json.Marshal(geminiRequest{Contents: []geminiContent{{Parts: parts}}})
+func (h *stickerUploadHandler) isNSFW(sticker preparedStickerImage) (bool, error) {
+	if strings.TrimSpace(h.moderationKey) == "" {
+		return false, errors.New("OpenAI moderation API key is not configured for NSFW check")
+	}
+	mimeType := sticker.contentType
+	data := sticker.data
+	if len(sticker.frames) > 0 {
+		sheet, err := buildStickerContactSheet(sticker.frames)
+		if err != nil {
+			return false, err
+		}
+		mimeType = "image/jpeg"
+		data = sheet
+	}
+	if len(data) == 0 {
+		return false, errors.New("sticker image data is empty")
+	}
+	input := openAIModerationInput{Type: "image_url"}
+	input.ImageURL.URL = "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(data)
+	payload, err := json.Marshal(openAIModerationRequest{
+		Model: defaultNSFWModel,
+		Input: []openAIModerationInput{input},
+	})
 	if err != nil {
 		return false, err
 	}
-	endpoint := h.nsfwURL
+	endpoint := h.moderationURL
 	if endpoint == "" {
-		model := h.nsfwModel
-		if model == "" {
-			model = defaultNSFWModel
-		}
-		endpoint = fmt.Sprintf(geminiGenerateContentURL, model)
+		endpoint = openAIModerationURL
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
 		return false, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-goog-api-key", h.geminiKey)
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(h.moderationKey))
 	resp, err := h.httpClient.Do(req)
 	if err != nil {
 		return false, err
@@ -403,34 +429,17 @@ func (h *stickerUploadHandler) isNSFW(image preparedStickerImage) (bool, error) 
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
-		return false, fmt.Errorf("gemini NSFW check HTTP %s: %s", resp.Status, strings.TrimSpace(string(body)))
+		return false, fmt.Errorf("OpenAI moderation HTTP %s: %s", resp.Status, strings.TrimSpace(string(body)))
 	}
-	var out geminiResponse
+	var out openAIModerationResponse
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		return false, err
 	}
-	var text strings.Builder
-	for _, candidate := range out.Candidates {
-		for _, part := range candidate.Content.Parts {
-			text.WriteString(part.Text)
-		}
+	if len(out.Results) == 0 {
+		return false, errors.New("OpenAI moderation returned no results")
 	}
-	raw := strings.TrimSpace(text.String())
-	start := strings.Index(raw, "{")
-	end := strings.LastIndex(raw, "}")
-	if start < 0 || end <= start {
-		return false, errors.New("NSFW check returned no JSON object")
-	}
-	var verdict struct {
-		NSFW *bool `json:"nsfw"`
-	}
-	if err := json.Unmarshal([]byte(raw[start:end+1]), &verdict); err != nil {
-		return false, fmt.Errorf("parse NSFW check result: %w", err)
-	}
-	if verdict.NSFW == nil {
-		return false, errors.New("NSFW check response missing nsfw field")
-	}
-	return *verdict.NSFW, nil
+	categories := out.Results[0].Categories
+	return categories["sexual"] || categories["sexual/minors"], nil
 }
 
 func (h *stickerUploadHandler) prepareStickerImage(b *gotgbot.Bot, job stickerUploadJob) (preparedStickerImage, error) {
