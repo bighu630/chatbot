@@ -6,7 +6,9 @@ import (
 	"chatbot/pkg/util"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -101,9 +103,14 @@ func NewStickerUploadHandler(cfg config.EmotionConfig, aiCfg config.Ai, adminUse
 	if cfg.Enable && strings.TrimSpace(aiCfg.OpenAIModerationKey) == "" {
 		return nil, errors.New("sticker upload requires ai.openaiModerationKey for NSFW filtering")
 	}
+	store, err := newStickerUploadStore(cfg.UploadedFile)
+	if err != nil {
+		return nil, err
+	}
 
 	h := &stickerUploadHandler{
 		cfg:           cfg,
+		store:         store,
 		httpClient:    &http.Client{Timeout: 2 * time.Minute},
 		queue:         make([]stickerUploadJob, 0, stickerUploadBatchSize),
 		pending:       make(map[string]struct{}),
@@ -190,6 +197,12 @@ func (h *stickerUploadHandler) HandleUpdate(b *gotgbot.Bot, ctx *ext.Context) er
 			Msg("skip sticker upload because video sticker is larger than limit")
 		return nil
 	}
+	if h.store != nil && h.store.IsNSFW(sticker.FileUniqueId) {
+		log.Info().
+			Str("file_unique_id", sticker.FileUniqueId).
+			Msg("skip sticker because it was previously rejected as NSFW")
+		return nil
+	}
 
 	job := stickerUploadJob{
 		fileID:       sticker.FileId,
@@ -259,6 +272,15 @@ func (h *stickerUploadHandler) flushBatch(b *gotgbot.Bot, flushAll bool) {
 			h.requeue([]stickerUploadJob{job})
 			continue
 		}
+		digest := sha256.Sum256(image.data)
+		contentKey := "sha256:" + hex.EncodeToString(digest[:])
+		if h.store != nil && h.store.IsNSFW(contentKey) {
+			log.Info().
+				Str("file_unique_id", job.fileUniqueID).
+				Str("content_key", contentKey).
+				Msg("skip sticker because identical content was previously rejected as NSFW")
+			continue
+		}
 		nsfw, err := h.isNSFW(image)
 		if err != nil {
 			log.Warn().Err(err).Str("file_unique_id", job.fileUniqueID).Msg("sticker NSFW check failed; queued for retry")
@@ -266,6 +288,10 @@ func (h *stickerUploadHandler) flushBatch(b *gotgbot.Bot, flushAll bool) {
 			continue
 		}
 		if nsfw {
+			if h.store != nil {
+				h.store.Mark(job.fileUniqueID, "nsfw", "rejected by OpenAI moderation")
+				h.store.Mark(contentKey, "nsfw", "rejected by OpenAI moderation")
+			}
 			log.Warn().
 				Str("file_unique_id", job.fileUniqueID).
 				Str("emotion_sticker_id", image.tgStickerID).
@@ -645,6 +671,16 @@ func (s *stickerUploadStore) Has(fileUniqueID string) bool {
 	defer s.mu.Unlock()
 	_, ok := s.records[fileUniqueID]
 	return ok
+}
+
+func (s *stickerUploadStore) IsNSFW(key string) bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record, ok := s.records[key]
+	return ok && record.Status == "nsfw"
 }
 
 func (s *stickerUploadStore) Mark(fileUniqueID string, status string, reason string) {

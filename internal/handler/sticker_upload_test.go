@@ -152,6 +152,22 @@ func TestStickerUploadStoreMarkAndLoad(t *testing.T) {
 	}
 }
 
+func TestStickerUploadStoreNSFWStatus(t *testing.T) {
+	store := &stickerUploadStore{records: map[string]stickerUploadRecord{}}
+	store.Mark("processed-id", "processed", "uploaded")
+	store.Mark("nsfw-id", "nsfw", "rejected")
+	store.Mark("sha256:abc", "nsfw", "rejected")
+	if store.IsNSFW("processed-id") {
+		t.Fatal("processed record must not block uploads")
+	}
+	if !store.IsNSFW("nsfw-id") {
+		t.Fatal("expected NSFW file_unique_id to be remembered")
+	}
+	if !store.IsNSFW("sha256:abc") {
+		t.Fatal("expected NSFW content hash to be remembered")
+	}
+}
+
 func TestStickerUploadQueueBatching(t *testing.T) {
 	handler := &stickerUploadHandler{
 		store:   &stickerUploadStore{records: map[string]stickerUploadRecord{}},
