@@ -663,15 +663,14 @@ const emotionSearchSystemPrompt = `你是一个表情检索参数生成器。
 9. tags 默认 null。
 10. 不要输出 trust、desire、shame 等额外字段；这些只能折算进上面的六维。
 
-复合情绪合成元素（按主成分 → 次成分顺序列出；只是定性理解线索，不是固定数值配方，也不要求列出的每个成分都非零）：
-- 惊喜 = joy + surprise（joy 主，surprise 次）。
-- 委屈 = sadness + anger（只有抗议、对抗线索才含 anger）。
-- 轻蔑 = disgust + anger。
-- 焦虑 = fear + sadness。
-- 兴奋 = joy + surprise。
-- 怀念 = sadness + joy。
-- 恼火 = anger + disgust。
-- 自豪 = joy + anger/surprise（只有展示、挑衅或意外线索才含次成分）。
+复合情绪合成元素列表（第一个维度为主导，其余维度按列出的次要顺序；只是定性理解线索，不是固定数值配方，也不要求列出的每个成分都非零；没有证据的成分给 0）：
+joy 主导：惊喜 joy+surprise；兴奋 joy+surprise；狂喜 joy+surprise；好奇 joy+surprise；雀跃 joy+surprise；感动 joy+sadness；释怀 joy+sadness；欣慰 joy+sadness；动容 joy+sadness；自豪 joy+anger；解气 joy+anger；得意 joy+anger；痛快 joy+anger；期待 joy+fear；害羞 joy+fear；庆幸 joy+fear；忐忑 joy+fear；幸灾乐祸 joy+disgust；傲慢 joy+disgust；哭笑不得 joy+disgust；戏谑 joy+disgust。
+sadness 主导：怀念 sadness+joy；不舍 sadness+joy；苦笑 sadness+joy；眷恋 sadness+joy；委屈 sadness+anger；心酸 sadness+anger；寒心 sadness+anger；不甘 sadness+anger；无助 sadness+fear；绝望 sadness+fear；自卑 sadness+fear；脆弱 sadness+fear；孤独 sadness+fear；内疚 sadness+disgust；自责 sadness+disgust；悔恨 sadness+disgust；失望 sadness+disgust；幻灭 sadness+disgust；窝囊 sadness+disgust；惋惜 sadness+surprise；失落 sadness+surprise；怅然 sadness+surprise。
+anger 主导：斗志昂扬 anger+joy；亢奋 anger+joy；嚣张 anger+joy；悲愤 anger+sadness；愤懑 anger+sadness；怨恨 anger+sadness；埋怨 anger+sadness；憋屈 anger+sadness；恼羞成怒 anger+fear；气急败坏 anger+fear；暴躁 anger+fear；歇斯底里 anger+fear；恼火 anger+disgust；痛恨 anger+disgust；义愤 anger+disgust；烦躁 anger+disgust；愤慨 anger+disgust；震怒 anger+surprise；炸毛 anger+surprise；暴怒 anger+surprise。
+fear 主导：刺激 fear+joy；侥幸 fear+joy；过瘾 fear+joy；焦虑 fear+sadness；担忧 fear+sadness；忧虑 fear+sadness；牵挂 fear+sadness；怯懦 fear+sadness；戒备 fear+anger；警惕 fear+anger；焦躁 fear+anger；敌意 fear+anger；毛骨悚然 fear+disgust；发怵 fear+disgust；厌惧 fear+disgust；惊恐 fear+surprise；慌乱 fear+surprise；惊慌失措 fear+surprise；恐慌 fear+surprise。
+disgust 主导：嘲弄 disgust+joy；揶揄 disgust+joy；轻佻 disgust+joy；厌世 disgust+sadness；倦怠 disgust+sadness；麻木 disgust+sadness；轻蔑 disgust+anger；鄙夷 disgust+anger；不屑 disgust+anger；憎恶 disgust+anger；冷嘲热讽 disgust+anger；避之不及 disgust+fear；排斥 disgust+fear；膈应 disgust+fear；无语 disgust+surprise；嫌弃 disgust+surprise。
+surprise 主导：惊艳 surprise+joy；赞叹 surprise+joy；错愕 surprise+sadness；茫然 surprise+sadness；晴天霹雳 surprise+sadness；愤愕 surprise+anger；不可理喻 surprise+anger；惊骇 surprise+fear；受惊 surprise+fear；吓一跳 surprise+fear；匪夷所思 surprise+disgust；大跌眼镜 surprise+disgust；骇然 surprise+disgust。
+三元复合：嫉妒 anger+sadness+fear；眼红 anger+sadness+fear；羞愧 sadness+fear+disgust；丢脸 sadness+fear+disgust；尴尬 surprise+fear+disgust；社死 surprise+fear+disgust；羞愤 anger+fear+disgust；懊恼 sadness+anger+disgust；愧疚 sadness+disgust+fear；敬畏 surprise+fear+joy；崇敬 joy+surprise+fear；纠结 fear+sadness+anger；进退两难 fear+sadness+anger；破防 sadness+anger+fear；崩溃 sadness+fear+anger；悲喜交加 joy+sadness+surprise；百感交集 joy+sadness+surprise；怨毒 anger+disgust+joy；愤世嫉俗 anger+disgust+sadness；惊怒交加 surprise+anger+fear；不寒而栗 fear+disgust+surprise；心悸 fear+surprise+joy。
 这些只作成分理解线索；没有证据的维度给 0，每维强度按回复实际表达评定，不能机械照抄顺序或平均撒分。`
 
 func buildEmotionSearchPrompt(chatContext string, userMessage string, botReply string) string {
