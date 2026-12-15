@@ -30,7 +30,7 @@ const (
 	defaultEmotionAPIBaseURL      = "https://sticker-emotion-api.bighunb666.workers.dev"
 	defaultStickerUploadedFile    = "./data/sticker_uploads.json"
 	stickerUploadBatchSize        = 1
-	stickerUploadFlushInterval    = 10 * time.Hour
+	stickerUploadFlushInterval    = 5 * time.Minute
 	videoStickerMaxFileSize       = 5 * 1024 * 1024
 	telegramFileDownloadURLFormat = "https://api.telegram.org/file/bot%s/%s"
 	emotionTelegramStickerIDField = "telegram_sticker_id"
@@ -101,10 +101,6 @@ func NewStickerUploadHandler(cfg config.EmotionConfig, aiCfg config.Ai, adminUse
 		return nil, errors.New("sticker upload requires ai.geminiKey for NSFW filtering")
 	}
 
-	store, err := newStickerUploadStore(cfg.UploadedFile)
-	if err != nil {
-		return nil, err
-	}
 	nsfwModel := strings.TrimSpace(aiCfg.GeminiModel)
 	if nsfwModel == "" {
 		nsfwModel = defaultNSFWModel
@@ -112,7 +108,6 @@ func NewStickerUploadHandler(cfg config.EmotionConfig, aiCfg config.Ai, adminUse
 
 	h := &stickerUploadHandler{
 		cfg:        cfg,
-		store:      store,
 		httpClient: &http.Client{Timeout: 2 * time.Minute},
 		queue:      make([]stickerUploadJob, 0, stickerUploadBatchSize),
 		pending:    make(map[string]struct{}),
