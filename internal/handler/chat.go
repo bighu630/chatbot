@@ -240,6 +240,7 @@ func (g *geminiHandler) handleChat(b *gotgbot.Bot, ctx *ext.Context, ai ai.AiInt
 	input := strings.TrimPrefix(ctx.EffectiveMessage.Text, "/chat ")
 	target := "@" + b.Username
 	input = strings.Trim(ctx.EffectiveMessage.Text, target)
+	userMessage := input
 	if input == "/help" {
 		_, err := b.SendMessage(ctx.EffectiveChat.Id, Help, nil)
 		return err
@@ -251,8 +252,10 @@ func (g *geminiHandler) handleChat(b *gotgbot.Bot, ctx *ext.Context, ai ai.AiInt
 
 	// 如果是在群组里聊天，把聊天历史加上
 
+	chatContext := ""
 	if ctx.EffectiveChat.Type == "group" || ctx.EffectiveChat.Type == "supergroup" {
 		hmsg, _ := g.chatCache.GetChatMsgAndClean(sender)
+		chatContext = hmsg
 		persona := g.groupPersonaForPrompt(ctx.EffectiveChat.Id)
 		forcePersonaPrompt := false
 		if g.groupPersona != nil {
@@ -361,8 +364,7 @@ func (g *geminiHandler) handleChat(b *gotgbot.Bot, ctx *ext.Context, ai ai.AiInt
 		sendRespond(m, b, ctx)
 		time.Sleep(1 * time.Second)
 	}
-	// 表情服务挂了，不发送表情了
-	// g.maybeSendEmotionReply(b, ctx, chatContext, userMessage, resp)
+	g.maybeSendEmotionReply(b, ctx, chatContext, userMessage, resp)
 	return nil
 
 }
