@@ -121,6 +121,26 @@ func TriggerWithPercentage(percentage float64) bool {
 	return randomValue < percentage
 }
 
+const (
+	emotionReplyPositionFirst   = "first"
+	emotionReplyPositionMiddle  = "middle"
+	emotionReplyPositionLast    = "last"
+	emotionReplyFirstRollLimit  = 0.5
+	emotionReplyMiddleRollLimit = 0.6
+)
+
+// chooseEmotionReplyPosition 决定表情在文字消息前、中、后发送：
+// 50% 最先发送，10% 插在中间（文字消息超过2条时），其余放最后。
+func chooseEmotionReplyPosition(roll float64, messageCount int) string {
+	if roll < emotionReplyFirstRollLimit {
+		return emotionReplyPositionFirst
+	}
+	if roll < emotionReplyMiddleRollLimit && messageCount > 2 {
+		return emotionReplyPositionMiddle
+	}
+	return emotionReplyPositionLast
+}
+
 func NewGeminiHandler(cfg config.Ai, emotionCfg config.EmotionConfig, groupReplyTrigger *GroupReplyTriggerConfig, groupEmotionNSFW *GroupEmotionNSFWConfig) ext.Handler {
 	var aiProvider ai.AiInterface
 	aiProvider = openai.NewOpenAi(cfg)
@@ -360,11 +380,21 @@ func (g *geminiHandler) handleChat(b *gotgbot.Bot, ctx *ext.Context, ai ai.AiInt
 	if len(r) == 1 {
 		r = strings.Split(resp, "\n")
 	}
-	for _, m := range r {
+	emotionPosition := chooseEmotionReplyPosition(rand.Float64(), len(r))
+	middleAfter := (len(r) - 1) / 2
+	if emotionPosition == emotionReplyPositionFirst {
+		g.maybeSendEmotionReply(b, ctx, chatContext, userMessage, resp)
+	}
+	for i, m := range r {
 		sendRespond(m, b, ctx)
+		if emotionPosition == emotionReplyPositionMiddle && i == middleAfter {
+			g.maybeSendEmotionReply(b, ctx, chatContext, userMessage, resp)
+		}
 		time.Sleep(1 * time.Second)
 	}
-	g.maybeSendEmotionReply(b, ctx, chatContext, userMessage, resp)
+	if emotionPosition == emotionReplyPositionLast {
+		g.maybeSendEmotionReply(b, ctx, chatContext, userMessage, resp)
+	}
 	return nil
 
 }

@@ -9,6 +9,29 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 )
 
+func TestChooseEmotionReplyPosition(t *testing.T) {
+	tests := []struct {
+		name         string
+		roll         float64
+		messageCount int
+		want         string
+	}{
+		{name: "first lower bound", roll: 0, messageCount: 1, want: emotionReplyPositionFirst},
+		{name: "first below 50 percent", roll: 0.499, messageCount: 5, want: emotionReplyPositionFirst},
+		{name: "middle with many messages", roll: 0.5, messageCount: 3, want: emotionReplyPositionMiddle},
+		{name: "middle upper bound", roll: 0.599, messageCount: 4, want: emotionReplyPositionMiddle},
+		{name: "middle falls back to last with two messages", roll: 0.55, messageCount: 2, want: emotionReplyPositionLast},
+		{name: "middle falls back to last with one message", roll: 0.55, messageCount: 1, want: emotionReplyPositionLast},
+		{name: "last at 60 percent", roll: 0.6, messageCount: 5, want: emotionReplyPositionLast},
+		{name: "last near 100 percent", roll: 0.999, messageCount: 5, want: emotionReplyPositionLast},
+	}
+	for _, tt := range tests {
+		if got := chooseEmotionReplyPosition(tt.roll, tt.messageCount); got != tt.want {
+			t.Fatalf("%s: chooseEmotionReplyPosition(%v, %d) = %s, want %s", tt.name, tt.roll, tt.messageCount, got, tt.want)
+		}
+	}
+}
+
 func TestIsChatCommand(t *testing.T) {
 	tests := []struct {
 		text string
