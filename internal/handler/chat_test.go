@@ -10,7 +10,7 @@ import (
 )
 
 func TestIsMessageFromBotHandlesNilFrom(t *testing.T) {
-	bot := &gotgbot.Bot{Id: 1, Username: "test_bot"}
+	bot := &gotgbot.Bot{User: gotgbot.User{Id: 1, Username: "test_bot"}}
 	if isMessageFromBot(nil, bot) {
 		t.Fatal("nil message must not be treated as bot")
 	}
