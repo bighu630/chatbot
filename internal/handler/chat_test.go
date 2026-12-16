@@ -9,6 +9,19 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 )
 
+func TestIsMessageFromBotHandlesNilFrom(t *testing.T) {
+	bot := &gotgbot.Bot{Id: 1, Username: "test_bot"}
+	if isMessageFromBot(nil, bot) {
+		t.Fatal("nil message must not be treated as bot")
+	}
+	if isMessageFromBot(&gotgbot.Message{}, bot) {
+		t.Fatal("message with nil From must not be treated as bot")
+	}
+	if shouldSkipBotMessage(&ext.Context{EffectiveMessage: &gotgbot.Message{ReplyToMessage: &gotgbot.Message{}}}, bot) {
+		t.Fatal("reply with nil From must not be treated as bot")
+	}
+}
+
 func TestChooseEmotionReplyPosition(t *testing.T) {
 	tests := []struct {
 		name         string

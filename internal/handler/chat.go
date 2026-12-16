@@ -189,7 +189,7 @@ func NewGeminiHandler(cfg config.Ai, emotionCfg config.EmotionConfig, groupReply
 			if isSlashCommand(ctx.EffectiveMessage.Text) {
 				return false
 			}
-			return (ctx.EffectiveMessage.ReplyToMessage == nil || ctx.EffectiveMessage.ReplyToMessage.From.Username != b.Username)
+			return (ctx.EffectiveMessage.ReplyToMessage == nil || !isMessageFromBot(ctx.EffectiveMessage.ReplyToMessage, b))
 		}
 		if shouldSkipGroupSlashCommand(ctx) {
 			return false
@@ -197,8 +197,7 @@ func NewGeminiHandler(cfg config.Ai, emotionCfg config.EmotionConfig, groupReply
 		if shouldSkipBotMessage(ctx, b) {
 			return false
 		}
-		if ctx.EffectiveMessage.ReplyToMessage != nil &&
-			ctx.EffectiveMessage.ReplyToMessage.From.Username == b.Username {
+		if isMessageFromBot(ctx.EffectiveMessage.ReplyToMessage, b) {
 			return true
 		}
 		if hasBotMention(ctx.EffectiveMessage, b) {
