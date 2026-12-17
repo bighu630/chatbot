@@ -9,6 +9,24 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 )
 
+func TestIsChatMessageContext(t *testing.T) {
+	if isChatMessageContext(nil) {
+		t.Fatal("nil context must be skipped")
+	}
+	chatOnly := &ext.Context{EffectiveChat: &gotgbot.Chat{Type: "supergroup"}}
+	if isChatMessageContext(chatOnly) {
+		t.Fatal("updates without EffectiveMessage must be skipped")
+	}
+	msgOnly := &ext.Context{EffectiveMessage: &gotgbot.Message{}}
+	if isChatMessageContext(msgOnly) {
+		t.Fatal("updates without EffectiveChat must be skipped")
+	}
+	full := &ext.Context{EffectiveChat: &gotgbot.Chat{Type: "supergroup"}, EffectiveMessage: &gotgbot.Message{}}
+	if !isChatMessageContext(full) {
+		t.Fatal("message updates must be handled")
+	}
+}
+
 func TestIsMessageFromBotHandlesNilFrom(t *testing.T) {
 	bot := &gotgbot.Bot{User: gotgbot.User{Id: 1, Username: "test_bot"}}
 	if isMessageFromBot(nil, bot) {

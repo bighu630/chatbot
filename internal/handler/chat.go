@@ -129,6 +129,11 @@ const (
 	emotionReplyMiddleRollLimit = 0.6
 )
 
+// isChatMessageContext 过滤没有实际消息的更新（如 message_reaction、chat_member）。
+func isChatMessageContext(ctx *ext.Context) bool {
+	return ctx != nil && ctx.EffectiveChat != nil && ctx.EffectiveMessage != nil
+}
+
 // chooseEmotionReplyPosition 决定表情在文字消息前、中、后发送：
 // 50% 最先发送，10% 插在中间（文字消息超过2条时），其余放最后。
 func chooseEmotionReplyPosition(roll float64, messageCount int) string {
@@ -176,6 +181,9 @@ func NewGeminiHandler(cfg config.Ai, emotionCfg config.EmotionConfig, groupReply
 	// 如果有其他的handler与这个冲突，当前handler会返回false
 	update.GetUpdater().Register(false, gai.ai.Name(), func(b *gotgbot.Bot, ctx *ext.Context) bool {
 		// youtube music handler
+		if !isChatMessageContext(ctx) {
+			return false
+		}
 		if ctx.EffectiveChat.Type == "private" {
 			if shouldSkipBotMessage(ctx, b) {
 				return false
