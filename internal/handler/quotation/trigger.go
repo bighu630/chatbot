@@ -73,6 +73,9 @@ func NewQuotationsHandler() ext.Handler {
 	}
 	q := &quotationsHandler{qDB}
 	update.GetUpdater().Register(true, q.Name(), func(b *gotgbot.Bot, ctx *ext.Context) bool {
+		if ctx == nil || ctx.EffectiveChat == nil || ctx.EffectiveMessage == nil {
+			return false
+		}
 		if ctx.EffectiveChat.Type == "private" {
 			return false
 		}

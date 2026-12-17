@@ -165,8 +165,12 @@ func (q *QuotationHandler) Name() string {
 }
 
 func (q *QuotationHandler) CheckUpdate(b *gotgbot.Bot, ctx *ext.Context) bool {
+	if ctx == nil || ctx.Message == nil || ctx.EffectiveSender == nil || ctx.EffectiveSender.User == nil {
+		return false
+	}
 	if _, ok := q.users[ctx.EffectiveSender.User.Id]; ok {
-		return ctx.Message.ReplyToMessage.From.Id == b.Id
+		reply := ctx.Message.ReplyToMessage
+		return reply != nil && reply.From != nil && reply.From.Id == b.Id
 	}
 	// 如果是应用的话，需要判断用户是否在添加列表中，
 	return false

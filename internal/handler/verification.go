@@ -35,7 +35,7 @@ func (h *tgJoinVerificationHandler) Name() string {
 }
 
 func (h *tgJoinVerificationHandler) CheckUpdate(b *gotgbot.Bot, ctx *ext.Context) bool {
-	return ctx.EffectiveChat.Type == "group" && ctx.EffectiveMessage != nil && ctx.EffectiveMessage.NewChatMembers != nil
+	return ctx != nil && ctx.EffectiveChat != nil && ctx.EffectiveMessage != nil && ctx.EffectiveChat.Type == "group" && ctx.EffectiveMessage.NewChatMembers != nil
 }
 
 func (h *tgJoinVerificationHandler) HandleUpdate(b *gotgbot.Bot, ctx *ext.Context) error {

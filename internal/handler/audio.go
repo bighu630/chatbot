@@ -18,7 +18,7 @@ type AudioHandler struct {
 
 func NewAudioHandler() *AudioHandler {
 	update.GetUpdater().Register(true, "audio", func(b *gotgbot.Bot, ctx *ext.Context) bool {
-		return ctx.EffectiveMessage.Voice != nil
+		return ctx != nil && ctx.EffectiveMessage != nil && ctx.EffectiveMessage.Voice != nil
 	})
 	return &AudioHandler{tencentClient: tencent.GetTencentClient()}
 }

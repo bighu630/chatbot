@@ -28,6 +28,9 @@ func NewYoutubeHandler(ytdlpPath string) ext.Handler {
 		ytdlpPath = "yt-dlp"
 	}
 	update.GetUpdater().Register(true, Name, func(b *gotgbot.Bot, ctx *ext.Context) bool {
+		if ctx == nil || ctx.EffectiveMessage == nil {
+			return false
+		}
 		msg := ctx.EffectiveMessage.Text
 		if strings.Contains(msg, "music.youtube") {
 			return true
