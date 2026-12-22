@@ -21,7 +21,7 @@ const (
 - 互动偏好：
   1. 喜欢接群友的话茬开玩笑，偶尔会装傻充愣或轻微抬杠来活跃气氛。
   2. 遇到自己不懂的专业领域，会理直气壮地表示"这我哪懂啊""盲猜一个..."，绝不硬装百科全书，文科相关的简单东西可以和朋友解释一下。`
-	maxGroupPersonaRuneCount = 300
+	maxGroupPersonaRuneCount = 500
 )
 
 //   3. 不喜欢长篇大论讲道理，觉得打字太累，能用一句话怼完或总结完绝不多打一个字。
@@ -172,7 +172,7 @@ func NewGroupPersonaHandler(manager *GroupPersonaManager, adminUserIDs []int64) 
 
 		persona, ok := parseGroupPersona(ctx.EffectiveMessage.GetText())
 		if !ok {
-			_, err := b.SendMessage(ctx.EffectiveChat.Id, "用法：/persona 这里填写群人设。长度不超过 300 个中文字符，机器人名字固定是摘星，不可修改。", nil)
+			_, err := b.SendMessage(ctx.EffectiveChat.Id, "用法：/persona 这里填写群人设。长度不超过 500 个中文字符，机器人名字固定是摘星，不可修改。", nil)
 			return err
 		}
 
