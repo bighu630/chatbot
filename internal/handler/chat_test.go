@@ -2,12 +2,34 @@ package handler
 
 import (
 	"chatbot/internal/storage/model"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 )
+
+func TestReplyChunkDelay(t *testing.T) {
+	tests := []struct {
+		text string
+		want time.Duration
+	}{
+		{text: "", want: 1 * time.Second},
+		{text: "  ", want: 1 * time.Second},
+		{text: "你好", want: 2 * time.Second},
+		{text: "一二三四五六七八九十", want: 2 * time.Second},
+		{text: "一二三四五六七八九十一", want: 3 * time.Second},
+		{text: "一二三四五六七八九十一二三四五六七八九十", want: 3 * time.Second},
+		{text: "一二三四五六七八九十一二三四五六七八九十一", want: 4 * time.Second},
+		{text: strings.Repeat("字", 41), want: 5 * time.Second},
+	}
+	for _, tt := range tests {
+		if got := replyChunkDelay(tt.text); got != tt.want {
+			t.Fatalf("replyChunkDelay(%q) = %v, want %v", tt.text, got, tt.want)
+		}
+	}
+}
 
 func TestIsChatMessageContext(t *testing.T) {
 	if isChatMessageContext(nil) {

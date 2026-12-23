@@ -129,6 +129,23 @@ const (
 	emotionReplyMiddleRollLimit = 0.6
 )
 
+// replyChunkDelay 按单条文字长度决定拆句之间的发送间隔，范围 1–5 秒。
+func replyChunkDelay(text string) time.Duration {
+	n := len([]rune(strings.TrimSpace(text)))
+	switch {
+	case n == 0:
+		return 1 * time.Second
+	case n <= 10:
+		return 2 * time.Second
+	case n <= 20:
+		return 3 * time.Second
+	case n <= 40:
+		return 4 * time.Second
+	default:
+		return 5 * time.Second
+	}
+}
+
 // isChatMessageContext 过滤没有实际消息的更新（如 message_reaction、chat_member）。
 func isChatMessageContext(ctx *ext.Context) bool {
 	return ctx != nil && ctx.EffectiveChat != nil && ctx.EffectiveMessage != nil
@@ -397,7 +414,7 @@ func (g *geminiHandler) handleChat(b *gotgbot.Bot, ctx *ext.Context, ai ai.AiInt
 		if emotionPosition == emotionReplyPositionMiddle && i == middleAfter {
 			g.maybeSendEmotionReply(b, ctx, chatContext, userMessage, resp)
 		}
-		time.Sleep(1 * time.Second)
+		time.Sleep(replyChunkDelay(m))
 	}
 	if emotionPosition == emotionReplyPositionLast {
 		g.maybeSendEmotionReply(b, ctx, chatContext, userMessage, resp)
