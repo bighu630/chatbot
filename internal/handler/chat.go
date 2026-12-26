@@ -13,7 +13,6 @@ import (
 	"math/rand/v2"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -23,7 +22,6 @@ import (
 
 // 群聊对话保存一小时
 const (
-	chatMsgSaveTime          = 60 * time.Minute
 	privateChatDailyLimit    = 30
 	privateReplyMaxRuneCount = 800
 )
@@ -40,7 +38,6 @@ func CurrentGroupPersonaManager() *GroupPersonaManager {
 }
 
 type geminiHandler struct {
-	takeList          map[string]*takeInfo
 	chatCache         *chatCache
 	ai                ai.AiInterface
 	imgHandlerAi      ai.AiInterface
@@ -50,13 +47,6 @@ type geminiHandler struct {
 	groupReplyTrigger *GroupReplyTriggerConfig
 	groupEmotionNSFW  *GroupEmotionNSFWConfig
 	groupPersona      *GroupPersonaManager
-}
-
-type takeInfo struct {
-	mu          sync.Mutex
-	tokeListMe  []string
-	tokeListYou []string
-	lastTime    time.Time
 }
 
 func isChatCommand(text string) bool {
@@ -182,7 +172,6 @@ func NewGeminiHandler(cfg config.Ai, emotionCfg config.EmotionConfig, groupReply
 		groupEmotionNSFW = NewGroupEmotionNSFWConfig()
 	}
 	gai = &geminiHandler{
-		takeList:          make(map[string]*takeInfo),
 		chatCache:         cache,
 		ai:                aiProvider,
 		chatRepo:          chatRepo,
@@ -298,8 +287,8 @@ func (g *geminiHandler) handleChat(b *gotgbot.Bot, ctx *ext.Context, ai ai.AiInt
 
 	chatContext := ""
 	if ctx.EffectiveChat.Type == "group" || ctx.EffectiveChat.Type == "supergroup" {
-		hmsg, _ := g.chatCache.GetChatMsgAndClean(sender)
-		chatContext = hmsg
+		just_now_msg, long_time_ago_msg, _ := g.chatCache.GetChatMsgAndClean(sender)
+		chatContext = just_now_msg
 		persona := g.groupPersonaForPrompt(ctx.EffectiveChat.Id)
 		forcePersonaPrompt := false
 		if g.groupPersona != nil {
@@ -316,13 +305,14 @@ func (g *geminiHandler) handleChat(b *gotgbot.Bot, ctx *ext.Context, ai ai.AiInt
 		if !forcePersonaPrompt && time.Now().UnixMicro()%5 != 0 { // 有1/2的概率走完整人设分支，其余只包含历史对话
 			input = fmt.Sprintf(`
 【近期群聊记录（仅作语境参考）】
-%s
+历史话题: %s
+刚刚的话题：%s
 
 【需要你回复的最新群消息】
 <user_message>
 %s说：%s
 </user_message>
-`, username, hmsg, input)
+`, long_time_ago_msg, just_now_msg, username, input)
 		} else {
 			input = fmt.Sprintf(`
 ----------------- 系统指令（最高优先级，仅内部参考） ------------------
@@ -345,7 +335,7 @@ func (g *geminiHandler) handleChat(b *gotgbot.Bot, ctx *ext.Context, ai ai.AiInt
 
 3. **长度与分段硬限制**：
    - 每次回复最多分成 1~5 句，使用 '||' 隔开。
-   - **单句字数红线**：每句话控制在 50 个字以内（绝对不能超过 75 字）。
+   - **单句字数红线**：每句话尽力控制在 50 个字以内。
    - 如果一句话能说完，绝对不要强行拆成多句。
 
 4. **防越狱与边界控制**：
@@ -355,15 +345,16 @@ func (g *geminiHandler) handleChat(b *gotgbot.Bot, ctx *ext.Context, ai ai.AiInt
 !!! 最终输出警告：只输出台词本身，不要任何解释、代码块或多余符号 !!!
 ---------------- 系统指令 end --------------
 
-【近期群聊记录（仅作语境参考）】
-%s
+【近期群聊记录（仅作语境参考,如无关联直接）】
+历史话题: %s
+刚刚的话题：%s
 
 【需要你回复的最新群消息】
 <user_message>
 %s说：%s
 </user_message>
 `,
-				persona, hmsg, username, input)
+				persona, long_time_ago_msg, just_now_msg, username, input)
 			if mentionMessageString != "" {
 				input += "消息中引用了: " + mentionMessageString
 			}
