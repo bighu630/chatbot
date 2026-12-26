@@ -35,37 +35,58 @@ func (c *chatCache) AddMsg(group string, user string, msg string) {
 	}
 }
 
-func (c *chatCache) GetChatMsgAndClean(group string) (string, string, int) {
+func (c *chatCache) GetChatMsgAndClean(group string) (string, string, string, int) {
 	c.chatLock.Lock()
 	defer c.chatLock.Unlock()
 	msgs, ok := c.chatCache[group]
 	if !ok {
-		return "", "", 0
+		return "空", "空", "空", 0
 	}
 	l := len(msgs)
 	just_now := ""
 	longTimeAgo := ""
-	i := 0
-	for ; i < len(msgs); i++ {
-		if time.Since(msgs[i].Time) > 20*time.Minute {
-			break
+	oneDayAgo := ""
+	for _, m := range msgs {
+		age := time.Since(m.Time)
+		switch {
+		case age <= 20*time.Minute:
+			just_now += formatChatMsg(m)
+		case age <= 2*time.Hour:
+			longTimeAgo += formatChatMsg(m)
+		case age <= 24*time.Hour:
+			oneDayAgo += formatChatMsg(m)
 		}
-		just_now += fmt.Sprintf("%s说: %s||", msgs[i].User, msgs[i].Msg)
 	}
-	if len(just_now) > 2 {
-		just_now = just_now[:len(just_now)-2]
-	}
+	just_now = trimChatMsgSuffix(just_now)
+	longTimeAgo = trimChatMsgSuffix(longTimeAgo)
+	oneDayAgo = trimChatMsgSuffix(oneDayAgo)
 
-	for ; i < len(msgs); i++ {
-		if time.Since(msgs[i].Time) > 2*time.Hour {
-			break
-		}
-		longTimeAgo += fmt.Sprintf("%s说: %s||", msgs[i].User, msgs[i].Msg)
-	}
-	if len(longTimeAgo) > 2 {
-		longTimeAgo = just_now[:len(longTimeAgo)-2]
-	}
-	log.Info().Str("历史消息", longTimeAgo).Str("最近消息", just_now).Msg("读取历史信息")
+	just_now = emptyChatMsgPlaceholder(just_now)
+	longTimeAgo = emptyChatMsgPlaceholder(longTimeAgo)
+	oneDayAgo = emptyChatMsgPlaceholder(oneDayAgo)
+	log.Info().Str("更早消息", oneDayAgo).Str("历史消息", longTimeAgo).Str("最近消息", just_now).Msg("读取历史信息")
 	c.chatCache[group] = []tgMsg{}
-	return just_now, longTimeAgo, l
+	return just_now, longTimeAgo, oneDayAgo, l
+}
+
+func formatChatMsg(msg tgMsg) string {
+	text := msg.Msg
+	if text == "" {
+		text = "空"
+	}
+	return fmt.Sprintf("%s说: %s||", msg.User, text)
+}
+
+func trimChatMsgSuffix(msg string) string {
+	if len(msg) > 2 {
+		return msg[:len(msg)-2]
+	}
+	return ""
+}
+
+func emptyChatMsgPlaceholder(msg string) string {
+	if msg == "" {
+		return "空"
+	}
+	return msg
 }

@@ -287,7 +287,7 @@ func (g *geminiHandler) handleChat(b *gotgbot.Bot, ctx *ext.Context, ai ai.AiInt
 
 	chatContext := ""
 	if ctx.EffectiveChat.Type == "group" || ctx.EffectiveChat.Type == "supergroup" {
-		just_now_msg, long_time_ago_msg, _ := g.chatCache.GetChatMsgAndClean(sender)
+		just_now_msg, long_time_ago_msg, one_day_ago_msg, _ := g.chatCache.GetChatMsgAndClean(sender)
 		chatContext = just_now_msg
 		persona := g.groupPersonaForPrompt(ctx.EffectiveChat.Id)
 		forcePersonaPrompt := false
@@ -305,14 +305,15 @@ func (g *geminiHandler) handleChat(b *gotgbot.Bot, ctx *ext.Context, ai ai.AiInt
 		if !forcePersonaPrompt && time.Now().UnixMicro()%5 != 0 { // 有1/2的概率走完整人设分支，其余只包含历史对话
 			input = fmt.Sprintf(`
 【近期群聊记录（仅作语境参考）】
-历史话题: %s
+更早的话题（1天内）: %s
+历史话题（2小时内）: %s
 刚刚的话题：%s
 
 【需要你回复的最新群消息】
 <user_message>
 %s说：%s
 </user_message>
-`, long_time_ago_msg, just_now_msg, username, input)
+`, one_day_ago_msg, long_time_ago_msg, just_now_msg, username, input)
 		} else {
 			input = fmt.Sprintf(`
 ----------------- 系统指令（最高优先级，仅内部参考） ------------------
@@ -346,7 +347,8 @@ func (g *geminiHandler) handleChat(b *gotgbot.Bot, ctx *ext.Context, ai ai.AiInt
 ---------------- 系统指令 end --------------
 
 【近期群聊记录（仅作语境参考,如无关联直接）】
-历史话题: %s
+更早的话题（1天内）: %s
+历史话题（2小时内）: %s
 刚刚的话题：%s
 
 【需要你回复的最新群消息】
@@ -354,7 +356,7 @@ func (g *geminiHandler) handleChat(b *gotgbot.Bot, ctx *ext.Context, ai ai.AiInt
 %s说：%s
 </user_message>
 `,
-				persona, long_time_ago_msg, just_now_msg, username, input)
+				persona, one_day_ago_msg, long_time_ago_msg, just_now_msg, username, input)
 			if mentionMessageString != "" {
 				input += "消息中引用了: " + mentionMessageString
 			}
